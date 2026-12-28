@@ -100,19 +100,31 @@ public static class OverlayProbe
         System.Threading.Thread.Sleep(2000);
     }
 
-    public static int Height(int processId)
+    private static Rect LargestWindow(int processId)
     {
-        int largest = 0;
+        Rect largest = new Rect();
         EnumWindows((hwnd, param) =>
         {
             uint owner;
             Rect rect;
             GetWindowThreadProcessId(hwnd, out owner);
-            if (owner == processId && IsWindowVisible(hwnd) && GetWindowRect(hwnd, out rect))
-                largest = Math.Max(largest, rect.Bottom - rect.Top);
+            if (owner == processId && IsWindowVisible(hwnd) && GetWindowRect(hwnd, out rect)
+                && rect.Bottom - rect.Top > largest.Bottom - largest.Top) largest = rect;
             return true;
         }, IntPtr.Zero);
         return largest;
+    }
+
+    public static int Height(int processId)
+    {
+        Rect rect = LargestWindow(processId);
+        return rect.Bottom - rect.Top;
+    }
+
+    public static int[] BottomLeft(int processId)
+    {
+        Rect rect = LargestWindow(processId);
+        return new[] { rect.Left, rect.Bottom };
     }
 
     // Largest visible window of the process: "frameWidth frameHeight style exStyle", or null.
@@ -190,6 +202,30 @@ try {
 }
 finally {
     if (-not $first.HasExited) { $first.Kill(); $first.WaitForExit() }
+}
+
+# A theme that differs from Windows has to be right from the first frame.
+$config = Join-Path $data "config.yaml"
+Add-Type -AssemblyName System.Drawing
+foreach ($theme in "dark", "light") {
+    (Get-Content $config -Raw) -replace "(?m)^(\s*)theme:.*$", "`$1theme: $theme" | Set-Content $config -Encoding utf8
+    $app = Start-Process $Exe -PassThru
+    try {
+        Start-Sleep -Seconds 4
+        [OverlayProbe]::PickTrayItem($app.Id, 1)
+        $corner = [OverlayProbe]::BottomLeft($app.Id)
+        $pixel = New-Object System.Drawing.Bitmap 1, 1
+        $graphics = [System.Drawing.Graphics]::FromImage($pixel)
+        $graphics.CopyFromScreen($corner[0] + 14, $corner[1] - 8, 0, 0, $pixel.Size)
+        $brightness = $pixel.GetPixel(0, 0).GetBrightness()
+        $graphics.Dispose()
+        $pixel.Dispose()
+        if (($brightness -lt 0.5) -ne ($theme -eq "dark")) { throw "The $theme theme has the wrong background ($brightness)." }
+        Write-Output "PASS $theme theme"
+    }
+    finally {
+        if (-not $app.HasExited) { $app.Kill(); $app.WaitForExit() }
+    }
 }
 
 Invoke-SelfTest "smoke-icons"

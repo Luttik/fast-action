@@ -60,9 +60,9 @@ public sealed partial class OverlayWindow : Window
         _hotkeyCapture.Captured += OnOpenHotkeyCaptured;
         _hotkeyCapture.Cancelled += (_, _) => SyncOpenHotkeyUi();
         ConfigureWindow();
-        ApplyBackdrop();
         _themeService.Attach(this, () => _configService.Config.Appearance?.Theme ?? "system");
-        _iconResolver.SetDarkMode(_themeService.IsDark);
+        ApplyBackdrop();
+        _iconResolver.SetDarkMode(IsDarkTheme());
         _themeService.DarkModeChanged += (_, _) =>
         {
             _ = DispatcherQueue.TryEnqueue(() =>
@@ -469,35 +469,11 @@ public sealed partial class OverlayWindow : Window
             : DesktopAcrylicKind.Default;
     }
 
-    private bool IsDarkTheme()
-    {
-        if (Content is FrameworkElement { ActualTheme: ElementTheme.Light })
-        {
-            return false;
-        }
+    // Not RootGrid.ActualTheme: that still has the system theme while the window starts up.
+    private bool IsDarkTheme() => _themeService.UsesDarkTheme;
 
-        if (Content is FrameworkElement { ActualTheme: ElementTheme.Dark })
-        {
-            return true;
-        }
-
-        return AppearanceConfig.NormalizeTheme(_configService.Config.Appearance?.Theme) != "light";
-    }
-
-    private void SetConfigurationSourceTheme()
-    {
-        if (_configurationSource is null || Content is not FrameworkElement root)
-        {
-            return;
-        }
-
-        _configurationSource.Theme = root.ActualTheme switch
-        {
-            ElementTheme.Dark => SystemBackdropTheme.Dark,
-            ElementTheme.Light => SystemBackdropTheme.Light,
-            _ => SystemBackdropTheme.Default,
-        };
-    }
+    private void SetConfigurationSourceTheme() =>
+        _configurationSource?.Theme = IsDarkTheme() ? SystemBackdropTheme.Dark : SystemBackdropTheme.Light;
 
     private void OnClosed(object sender, WindowEventArgs args)
     {
