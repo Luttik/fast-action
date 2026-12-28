@@ -93,6 +93,11 @@ jobs:
           Copy-Item $package.FullName dist
           Write-Output "$($package.Name): $([math]::Round($package.Length / 1MB)) MB"
 
+      - name: Install the package and launch it
+        if: matrix.platform == 'x64'
+        shell: pwsh
+        run: ./scripts/smoke_test_package.ps1 -Package (Get-ChildItem dist -Filter *.msix | Select-Object -First 1).FullName
+
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: store-${{ matrix.platform }}
