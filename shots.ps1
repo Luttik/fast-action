@@ -39,7 +39,7 @@ foreach ($theme in "dark","light") {
   [OverlayProbe]::PickTrayItem($p.Id, 1); Shot $p "$theme-grid"
   $b = [OverlayProbe]::Bounds($p.Id)
   if ($b) {
-    [OverlayProbe]::SetCursorPos($b[0]+56, $b[1]+190) | Out-Null; Start-Sleep 2; Shot $p "$theme-hover"
+    [OverlayProbe]::SetCursorPos($b[0]+56, $b[1]+190) | Out-Null; [OverlayProbe]::mouse_event(1,2,2,0,[IntPtr]::Zero); Start-Sleep 2; Shot $p "$theme-hover"
     [OverlayProbe]::mouse_event(8,0,0,0,[IntPtr]::Zero); [OverlayProbe]::mouse_event(16,0,0,0,[IntPtr]::Zero); Start-Sleep 3
     Shot $p "$theme-editor"
   }
