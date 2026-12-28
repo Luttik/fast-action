@@ -64,17 +64,10 @@ public sealed partial class OverlayWindow : Window
         _iconResolver.SetDarkMode(_themeService.IsDark);
         _themeService.DarkModeChanged += (_, _) =>
         {
-            _ = DispatcherQueue.TryEnqueue(async () =>
+            _ = DispatcherQueue.TryEnqueue(() =>
             {
-                try
-                {
-                    _iconResolver.SetDarkMode(IsDarkTheme());
-                    await RefreshCurrentGridAsync();
-                }
-                catch
-                {
-                    // Icon refresh is non-critical; ignore failures.
-                }
+                _iconResolver.SetDarkMode(IsDarkTheme());
+                _ = RefreshCurrentGridAsync();
             });
         };
         RootGrid.Loaded += (_, _) =>
@@ -641,7 +634,7 @@ public sealed partial class OverlayWindow : Window
         var layout = _configService.GetLayout();
         var itemMap = (grid.Items ?? [])
             .Where(i => !string.IsNullOrWhiteSpace(i.Key) && layout.IsValidKey(i.Key))
-            .GroupBy(i => KeyboardLayout.NormalizeKey(i.Key))
+            .GroupBy(i => KeyboardLayout.NormalizeKey(i.Key), StringComparer.OrdinalIgnoreCase)
             .ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
 
         var rows = new List<GridRowViewModel>();
@@ -803,7 +796,10 @@ public sealed partial class OverlayWindow : Window
         }
     }
 
-    private async void Tile_RightTapped(object sender, RightTappedRoutedEventArgs e)
+    private void Tile_RightTapped(object sender, RightTappedRoutedEventArgs e) =>
+        _ = EditTileAsync(sender, e);
+
+    private async Task EditTileAsync(object sender, RightTappedRoutedEventArgs e)
     {
         e.Handled = true;
         if (sender is not Button { Tag: ActionTileViewModel tile })
@@ -971,7 +967,7 @@ public sealed partial class OverlayWindow : Window
             AppWindow.Position,
             onReady: window =>
             {
-                _ = DispatcherQueue.TryEnqueue(async () =>
+                async Task CommitAsync()
                 {
                     try
                     {
@@ -983,7 +979,9 @@ public sealed partial class OverlayWindow : Window
                     {
                         ErrorLog.Write("smoke-commit-failed", ex);
                     }
-                });
+                }
+
+                _ = DispatcherQueue.TryEnqueue(() => _ = CommitAsync());
             });
 
         var (result, item) = await editTask;

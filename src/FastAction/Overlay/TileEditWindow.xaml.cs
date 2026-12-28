@@ -56,7 +56,7 @@ public sealed partial class TileEditWindow : Window
         ApplySystemTheme();
 
         _previewTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(180) };
-        _previewTimer.Tick += async (_, _) =>
+        _previewTimer.Tick += (_, _) =>
         {
             _previewTimer.Stop();
             if (_isClosed)
@@ -64,7 +64,7 @@ public sealed partial class TileEditWindow : Window
                 return;
             }
 
-            await RefreshPreviewAsync();
+            _ = RefreshPreviewAsync();
         };
 
         Populate(existing);
@@ -488,7 +488,9 @@ public sealed partial class TileEditWindow : Window
         }
     }
 
-    private async void BrowseButton_Click(object sender, RoutedEventArgs e)
+    private void BrowseButton_Click(object sender, RoutedEventArgs e) => _ = BrowseAsync();
+
+    private async Task BrowseAsync()
     {
         var type = (IconTypeBox.SelectedItem as string ?? "lucide").ToLowerInvariant();
         var presenter = AppWindow.Presenter as OverlappedPresenter;
