@@ -498,6 +498,9 @@ public sealed partial class OverlayWindow : Window
 
     private void OnClosed(object sender, WindowEventArgs args)
     {
+        // Closing also deactivates the window; the handler must not touch it any more.
+        _isVisible = false;
+        Activated -= OnWindowActivated;
         _configService.ConfigChanged -= OnConfigChanged;
         Microsoft.Win32.SystemEvents.DisplaySettingsChanged -= OnDisplaySettingsChanged;
         _hotkeyCapture.Dispose();
