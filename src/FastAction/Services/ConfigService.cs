@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Globalization;
 using FastAction.Models;
 using YamlDotNet.Serialization;
 using YamlDotNet.Serialization.NamingConventions;
@@ -18,14 +19,14 @@ public sealed class ConfigService : IDisposable
         .Build();
 
     private FileSystemWatcher? _watcher;
-    private readonly object _lock = new();
+    private readonly Lock _lock = new();
     private AppConfig _config = new();
     private DateTime _ignoreWatcherUntilUtc;
+    private int _watcherGeneration;
 
-    public string ConfigDirectory { get; } =
-        Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-            "FastAction");
+    public ConfigService(string configDirectory) => ConfigDirectory = configDirectory;
+
+    public string ConfigDirectory { get; }
 
     public string ConfigPath => Path.Combine(ConfigDirectory, "config.yaml");
 
@@ -41,6 +42,15 @@ public sealed class ConfigService : IDisposable
     }
 
     public event EventHandler? ConfigChanged;
+
+    /// <summary>Raised when a live edit of config.yaml can't be loaded; the last good config stays active.</summary>
+    public event EventHandler<ConfigErrorEventArgs>? LoadFailed;
+
+    /// <summary>Why config.yaml on disk can't be used, or null when it is fine.</summary>
+    public string? LoadError { get; private set; }
+
+    /// <summary>True when this launch created config.yaml.</summary>
+    public bool IsFirstRun { get; private set; }
 
     public void Initialize()
     {
@@ -73,15 +83,21 @@ public sealed class ConfigService : IDisposable
             lock (_lock)
             {
                 _config = loaded;
+                LoadError = null;
             }
-
-            ConfigChanged?.Invoke(this, EventArgs.Empty);
         }
         catch (Exception ex)
         {
             Debug.WriteLine($"Failed to load config: {ex.Message}");
+            lock (_lock)
+            {
+                LoadError = ex.Message;
+            }
+
             throw;
         }
+
+        ConfigChanged?.Invoke(this, EventArgs.Empty);
     }
 
     public GridConfig? GetGrid(string id)
@@ -189,6 +205,22 @@ public sealed class ConfigService : IDisposable
         ConfigChanged?.Invoke(this, EventArgs.Empty);
     }
 
+    public void UpdateHotkey(HotkeyConfig hotkey)
+    {
+        if (!HotkeyChord.IsSafeGlobalHotkey(hotkey))
+        {
+            throw new InvalidOperationException("Use Ctrl, Alt or Win plus a key, or a function key.");
+        }
+
+        lock (_lock)
+        {
+            _config.Hotkey = hotkey;
+            SaveUnlocked();
+        }
+
+        ConfigChanged?.Invoke(this, EventArgs.Empty);
+    }
+
     public void SetRunOnStartup(bool enabled)
     {
         lock (_lock)
@@ -289,13 +321,30 @@ public sealed class ConfigService : IDisposable
 
     private void SaveUnlocked()
     {
+        if (LoadError is not null)
+        {
+            // The file on disk holds edits we could not read; never overwrite the only copy.
+            BackUpUnreadableConfig();
+            LoadError = null;
+        }
+
         // Ignore watcher long enough for atomic replace + late FS events.
         _ignoreWatcherUntilUtc = DateTime.UtcNow.AddSeconds(2);
         var yaml = _serializer.Serialize(_config);
         var tempPath = ConfigPath + ".tmp";
         File.WriteAllText(tempPath, yaml);
-        File.Copy(tempPath, ConfigPath, overwrite: true);
-        File.Delete(tempPath);
+        File.Move(tempPath, ConfigPath, overwrite: true);
+    }
+
+    private void BackUpUnreadableConfig()
+    {
+        if (!File.Exists(ConfigPath))
+        {
+            return;
+        }
+
+        var stamp = DateTime.Now.ToString("yyyyMMdd-HHmmssfff", CultureInfo.InvariantCulture);
+        File.Copy(ConfigPath, Path.Combine(ConfigDirectory, $"config.invalid-{stamp}.yaml"));
     }
 
     private static string ShippedExamplePath =>
@@ -329,6 +378,7 @@ public sealed class ConfigService : IDisposable
 
         EnsureShippedExampleExists();
         File.Copy(ShippedExamplePath, ConfigPath);
+        IsFirstRun = true;
     }
 
     private void StartWatching()
@@ -342,10 +392,12 @@ public sealed class ConfigService : IDisposable
         void OnChanged(object sender, FileSystemEventArgs e)
         {
             // Editors often write via temp + rename; debounce briefly.
-            Task.Run(async () =>
+            var generation = Interlocked.Increment(ref _watcherGeneration);
+            _ = Task.Run(async () =>
             {
                 await Task.Delay(200);
-                if (DateTime.UtcNow < _ignoreWatcherUntilUtc)
+                if (generation != Volatile.Read(ref _watcherGeneration)
+                    || DateTime.UtcNow < _ignoreWatcherUntilUtc)
                 {
                     return;
                 }
@@ -356,7 +408,7 @@ public sealed class ConfigService : IDisposable
                 }
                 catch (Exception ex)
                 {
-                    Debug.WriteLine($"Config reload failed: {ex.Message}");
+                    LoadFailed?.Invoke(this, new ConfigErrorEventArgs(ex.Message));
                 }
             });
         }
@@ -368,7 +420,7 @@ public sealed class ConfigService : IDisposable
 
     private static void Validate(AppConfig config)
     {
-        if (config.Grids.Count == 0)
+        if (config.Grids is not { Count: > 0 })
         {
             throw new InvalidOperationException("Config must define at least one grid.");
         }

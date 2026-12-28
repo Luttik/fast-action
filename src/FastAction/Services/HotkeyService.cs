@@ -36,14 +36,15 @@ public sealed class HotkeyService : IDisposable
         _hookProcHandle = GCHandle.Alloc(_hookProc);
     }
 
-    public void Apply(HotkeyConfig config)
+    /// <summary>Returns false when the hotkey is invalid or Windows refused the hook.</summary>
+    public bool Apply(HotkeyConfig? config)
     {
         Unregister();
 
-        if (!TryParseHotkey(config, out _requiredModifiers, out _virtualKey))
+        if (!HotkeyChord.TryParse(config, out _requiredModifiers, out _virtualKey))
         {
             Debug.WriteLine("Invalid hotkey config; hotkey not registered.");
-            return;
+            return false;
         }
 
         using var process = Process.GetCurrentProcess();
@@ -58,6 +59,8 @@ public sealed class HotkeyService : IDisposable
         {
             Debug.WriteLine($"SetWindowsHookEx failed: {Marshal.GetLastWin32Error()}");
         }
+
+        return _armed;
     }
 
     public void Unregister()
@@ -137,68 +140,6 @@ public sealed class HotkeyService : IDisposable
             && ctrl == wantCtrl
             && shift == wantShift
             && win == wantWin;
-    }
-
-    public static bool TryParseHotkey(HotkeyConfig? config, out uint modifiers, out uint virtualKey)
-    {
-        modifiers = 0;
-        virtualKey = 0;
-
-        if (config is null)
-        {
-            return false;
-        }
-
-        foreach (var modifier in config.Modifiers ?? [])
-        {
-            modifiers |= modifier.Trim().ToLowerInvariant() switch
-            {
-                "alt" => 0x0001,
-                "ctrl" or "control" => 0x0002,
-                "shift" => 0x0004,
-                "win" or "windows" or "cmd" => 0x0008,
-                _ => 0u,
-            };
-        }
-
-        if (string.IsNullOrWhiteSpace(config.Key))
-        {
-            return false;
-        }
-
-        var key = config.Key.Trim();
-        if (key.Length == 1)
-        {
-            var c = char.ToUpperInvariant(key[0]);
-            if (c is >= 'A' and <= 'Z' or >= '0' and <= '9')
-            {
-                virtualKey = c;
-                return true;
-            }
-        }
-
-        virtualKey = key.ToLowerInvariant() switch
-        {
-            "space" => 0x20,
-            "tab" => 0x09,
-            "enter" or "return" => 0x0D,
-            "escape" or "esc" => 0x1B,
-            "f1" => 0x70,
-            "f2" => 0x71,
-            "f3" => 0x72,
-            "f4" => 0x73,
-            "f5" => 0x74,
-            "f6" => 0x75,
-            "f7" => 0x76,
-            "f8" => 0x77,
-            "f9" => 0x78,
-            "f10" => 0x79,
-            "f11" => 0x7A,
-            "f12" => 0x7B,
-            _ => 0u,
-        };
-
-        return virtualKey != 0;
     }
 
     private delegate IntPtr LowLevelKeyboardProc(int nCode, IntPtr wParam, IntPtr lParam);

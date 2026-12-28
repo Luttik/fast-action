@@ -12,10 +12,17 @@
     <Compile Include="..\FastAction\Models\AppConfig.cs" Link="AppConfig.cs" />
     <Compile Include="..\FastAction\Models\LucidePalette.cs" Link="LucidePalette.cs" />
     <Compile Include="..\FastAction\Models\OverlayMetrics.cs" Link="OverlayMetrics.cs" />
+    <Compile Include="..\FastAction\Models\HotkeyChord.cs" Link="HotkeyChord.cs" />
+    <Compile Include="..\FastAction\Services\CommandLineArgs.cs" Link="CommandLineArgs.cs" />
+    <Compile Include="..\FastAction\Services\ConfigErrorEventArgs.cs" Link="ConfigErrorEventArgs.cs" />
+    <Compile Include="..\FastAction\Services\ConfigService.cs" Link="ConfigService.cs" />
+    <Content Include="..\FastAction\Assets\config.example.yaml" Link="Assets\config.example.yaml" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="..\FastAction\Assets\Icons\lucide\*.svg" LinkBase="Assets\Icons\lucide" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
   <ItemGroup>
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.14.1" />
+    <PackageReference Include="YamlDotNet" Version="18.1.2" />
     <PackageReference Include="xunit" Version="2.9.3" />
     <PackageReference Include="xunit.runner.visualstudio" Version="3.1.4">
       <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>

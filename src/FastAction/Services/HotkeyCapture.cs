@@ -184,37 +184,6 @@ public sealed class HotkeyCapture : IDisposable
             or 0x12 or 0xA4 or 0xA5 // Alt
             or 0x5B or 0x5C; // Win
 
-    public static string FormatChord(HotkeyConfig? config)
-    {
-        if (config is null || string.IsNullOrWhiteSpace(config.Key))
-        {
-            return string.Empty;
-        }
-
-        var parts = new List<string>();
-        foreach (var modifier in config.Modifiers ?? [])
-        {
-            var normalized = NormalizeModifierName(modifier);
-            if (normalized is not null && !parts.Contains(normalized, StringComparer.OrdinalIgnoreCase))
-            {
-                parts.Add(normalized);
-            }
-        }
-
-        parts.Add(config.Key.Trim());
-        return string.Join(" + ", parts);
-    }
-
-    private static string? NormalizeModifierName(string modifier) =>
-        modifier.Trim().ToLowerInvariant() switch
-        {
-            "alt" => "Alt",
-            "ctrl" or "control" => "Ctrl",
-            "shift" => "Shift",
-            "win" or "windows" or "cmd" => "Win",
-            _ => null,
-        };
-
     private static bool TryNameKey(uint vk, out string name)
     {
         name = string.Empty;

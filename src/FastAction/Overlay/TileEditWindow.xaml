@@ -166,8 +166,7 @@
 
                 <TextBox
                     x:Name="ArgsBox"
-                    Header="Args (space-separated, optional)"
-                    PlaceholderText="C:\workspace" />
+                    Header="Args (optional, quote values with spaces)" />
 
                 <TextBox
                     x:Name="CwdBox"

@@ -1,3 +1,4 @@
+using FastAction.Models;
 using FastAction.Overlay;
 using FastAction.Services;
 using H.NotifyIcon;
@@ -205,7 +206,25 @@ public sealed partial class MainWindow : Window
 
     private void ApplyHotkeyFromConfig()
     {
-        _hotkeyService.Apply(_configService.Config.Hotkey);
+        var hotkey = _configService.Config.Hotkey;
+        if (!_hotkeyService.Apply(hotkey))
+        {
+            ShowTrayFeedback(
+                "Shortcut not active",
+                $"“{HotkeyChord.Format(hotkey)}” can’t be used. Pick another one in Settings.");
+        }
+    }
+
+    /// <summary>Shows config problems from startup and from later live reloads.</summary>
+    public void ReportConfigErrors()
+    {
+        _configService.LoadFailed += (_, args) =>
+            DispatcherQueue.TryEnqueue(() => ShowTrayFeedback("config.yaml has an error", args.Message));
+
+        if (_configService.LoadError is { } error)
+        {
+            ShowTrayFeedback("config.yaml has an error", $"Using the default grid for now. {error}");
+        }
     }
 
     /// <summary>Syncs the Windows startup registration with config.yaml, in case the
@@ -221,6 +240,12 @@ public sealed partial class MainWindow : Window
 
     private void ApplyStartupFromConfig()
     {
+        if (_configService.LoadError is not null)
+        {
+            // The fallback config says nothing about what the user chose.
+            return;
+        }
+
         var enabled = _configService.Config.RunOnStartup;
         try
         {

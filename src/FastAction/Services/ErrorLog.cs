@@ -4,10 +4,7 @@ namespace FastAction.Services;
 
 public static class ErrorLog
 {
-    public static string LogPath { get; } = Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-        "FastAction",
-        "last-error.log");
+    public static string LogPath { get; } = Path.Combine(AppPaths.DataDirectory, "last-error.log");
 
     public static void Write(string step, Exception? ex = null)
     {

@@ -13,6 +13,7 @@ public partial class App : Application
     private HotkeyService? _hotkeyService;
     private ThemeService? _themeService;
     private IconResolver? _iconResolver;
+    private SingleInstance? _singleInstance;
 
     public App()
     {
@@ -24,10 +25,7 @@ public partial class App : Application
     {
         try
         {
-            var path = Path.Combine(
-                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                "FastAction",
-                "crash.log");
+            var path = Path.Combine(AppPaths.DataDirectory, "crash.log");
             Directory.CreateDirectory(Path.GetDirectoryName(path)!);
             File.AppendAllText(
                 path,
@@ -44,9 +42,17 @@ public partial class App : Application
 
     protected override void OnLaunched(LaunchActivatedEventArgs args)
     {
+        _singleInstance = SingleInstance.TryAcquire();
+        if (_singleInstance is null)
+        {
+            // Nothing has been created yet, so there is nothing to tear down.
+            Environment.Exit(0);
+            return;
+        }
+
         try
         {
-            _configService = new ConfigService();
+            _configService = new ConfigService(AppPaths.DataDirectory);
             _configService.Initialize();
 
             _hotkeyService = new HotkeyService(Microsoft.UI.Dispatching.DispatcherQueue.GetForCurrentThread());
@@ -62,6 +68,15 @@ public partial class App : Application
             _mainWindow.InitializeStartup();
             _overlayWindow.AppWindow.Hide();
 
+            var dispatcher = _mainWindow.DispatcherQueue;
+            var overlay = _overlayWindow;
+            _singleInstance.OnShowRequested(() => dispatcher.TryEnqueue(overlay.ShowOverlay));
+            _mainWindow.ReportConfigErrors();
+            if (_configService.IsFirstRun)
+            {
+                dispatcher.TryEnqueue(overlay.ShowWelcome);
+            }
+
             if (Environment.GetCommandLineArgs()
                 .Any(a => string.Equals(a, "--smoke-edit", StringComparison.OrdinalIgnoreCase)))
             {
@@ -75,14 +90,11 @@ public partial class App : Application
         }
         catch (Exception ex)
         {
-            var path = Path.Combine(
-                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                "FastAction",
-                "crash.log");
+            var path = Path.Combine(AppPaths.DataDirectory, "crash.log");
             Directory.CreateDirectory(Path.GetDirectoryName(path)!);
             File.WriteAllText(path, ex.ToString());
             _mainWindow ??= new MainWindow(
-                _configService ?? new ConfigService(),
+                _configService ?? new ConfigService(AppPaths.DataDirectory),
                 _hotkeyService ?? new HotkeyService(Microsoft.UI.Dispatching.DispatcherQueue.GetForCurrentThread()),
                 _themeService);
             _mainWindow.Activate();
@@ -91,10 +103,7 @@ public partial class App : Application
 
     private async Task RunSmokeIconsAsync()
     {
-        var resultPath = Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-            "FastAction",
-            "smoke-icons-result.txt");
+        var resultPath = Path.Combine(AppPaths.DataDirectory, "smoke-icons-result.txt");
 
         try
         {
@@ -121,10 +130,7 @@ public partial class App : Application
 
     private async Task RunSmokeEditAsync()
     {
-        var resultPath = Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-            "FastAction",
-            "smoke-edit-result.txt");
+        var resultPath = Path.Combine(AppPaths.DataDirectory, "smoke-edit-result.txt");
 
         try
         {

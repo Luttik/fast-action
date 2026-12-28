@@ -1,17 +1,16 @@
 name: Version Bump
 
 # On every PR merged into main, bumps the minor version (X.Y.Z -> X.(Y+1).0)
-# and pushes it as a new tag. That tag push triggers release.yml, which
-# builds the installer and publishes a GitHub Release (and, in turn,
-# winget.yml keeps WinGet in sync).
+# and pushes it as a new tag, then starts release.yml on that tag. The explicit
+# start is needed: GitHub does not fire `push` workflows for tags pushed with
+# the default GITHUB_TOKEN, but it does allow workflow_dispatch.
 
 on:
   pull_request:
     types: [closed]
     branches: [main]
 
-permissions:
-  contents: write
+permissions: {}
 
 concurrency:
   group: version-bump
@@ -21,11 +20,15 @@ jobs:
   bump:
     if: github.event.pull_request.merged == true
     runs-on: ubuntu-latest
+    permissions:
+      contents: write # push the tag
+      actions: write # start release.yml
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           ref: main
           fetch-depth: 0
+          persist-credentials: true # the tag push below needs them
 
       - name: Compute next version
         id: version
@@ -45,8 +48,16 @@ jobs:
           echo "tag=$new" >> "$GITHUB_OUTPUT"
 
       - name: Create and push tag
+        env:
+          TAG: ${{ steps.version.outputs.tag }}
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-          git tag "${{ steps.version.outputs.tag }}"
-          git push origin "${{ steps.version.outputs.tag }}"
+          git tag "$TAG"
+          git push origin "$TAG"
+
+      - name: Start the release for the new tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.version.outputs.tag }}
+        run: gh workflow run release.yml --ref "$TAG"

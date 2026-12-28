@@ -2,6 +2,7 @@ using FastAction.Models;
 using FastAction.Services;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.Windows.Storage.Pickers;
@@ -210,7 +211,7 @@ public sealed partial class TileEditWindow : Window
                     Key = existing?.Action.Key ?? string.Empty,
                     Modifiers = existing?.Action.Modifiers?.ToList() ?? [],
                 };
-                HotkeyChordBox.Text = HotkeyCapture.FormatChord(_recordedHotkey);
+                HotkeyChordBox.Text = HotkeyChord.Format(_recordedHotkey);
                 CommandBox.Text = string.Empty;
                 ArgsBox.Text = string.Empty;
             }
@@ -219,9 +220,7 @@ public sealed partial class TileEditWindow : Window
                 _recordedHotkey = null;
                 HotkeyChordBox.Text = string.Empty;
                 CommandBox.Text = existing?.Action.Command ?? string.Empty;
-                ArgsBox.Text = existing?.Action.Args is { Count: > 0 }
-                    ? string.Join(' ', existing.Action.Args)
-                    : string.Empty;
+                ArgsBox.Text = CommandLineArgs.Join(existing?.Action.Args);
             }
 
             CwdBox.Text = existing?.Action.WorkingDirectory ?? string.Empty;
@@ -267,8 +266,8 @@ public sealed partial class TileEditWindow : Window
                 CommandBox.Visibility = Visibility.Visible;
                 CommandBox.Header = "Command";
                 CommandBox.PlaceholderText = "wt.exe · cursor · https://…";
-                ArgsBox.Header = "Args (space-separated, optional)";
-                ArgsBox.PlaceholderText = @"C:\workspace";
+                ArgsBox.Header = "Args (optional, quote values with spaces)";
+                ArgsBox.PlaceholderText = "\"C:\\My folder\" --flag";
                 ArgsBox.Visibility = Visibility.Visible;
                 CwdBox.Visibility = Visibility.Visible;
                 break;
@@ -303,7 +302,7 @@ public sealed partial class TileEditWindow : Window
         }
 
         _recordedHotkey = config;
-        HotkeyChordBox.Text = HotkeyCapture.FormatChord(config);
+        HotkeyChordBox.Text = HotkeyChord.Format(config);
         UpdateRecordButtonUi();
     }
 
@@ -478,6 +477,7 @@ public sealed partial class TileEditWindow : Window
                         : Color.FromArgb(80, 255, 255, 255)),
             };
             ToolTipService.SetToolTip(button, swatch.Label);
+            AutomationProperties.SetName(button, $"Icon color {swatch.Label}");
             button.Click += (_, _) =>
             {
                 _lucideColor = captured.Id;
@@ -661,7 +661,7 @@ public sealed partial class TileEditWindow : Window
                 action.Modifiers = _recordedHotkey.Modifiers is { Count: > 0 }
                     ? _recordedHotkey.Modifiers.ToList()
                     : null;
-                if (!HotkeyService.TryParseHotkey(
+                if (!HotkeyChord.TryParse(
                         new HotkeyConfig { Modifiers = action.Modifiers ?? [], Key = action.Key },
                         out _,
                         out _))
@@ -696,14 +696,7 @@ public sealed partial class TileEditWindow : Window
 
     private static List<string>? ParseArgs(string text)
     {
-        if (string.IsNullOrWhiteSpace(text))
-        {
-            return null;
-        }
-
-        var parts = text
-            .Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
-            .ToList();
+        var parts = CommandLineArgs.Split(text);
         return parts.Count == 0 ? null : parts;
     }
 

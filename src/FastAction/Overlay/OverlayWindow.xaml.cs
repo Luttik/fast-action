@@ -4,6 +4,7 @@ using FastAction.ViewModels;
 using Microsoft.UI.Composition.SystemBackdrops;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Input;
@@ -40,6 +41,7 @@ public sealed partial class OverlayWindow : Window
     private DispatcherTimer? _opacitySaveTimer;
     private bool _suppressSettingsEvents;
     private bool _settingsOpen;
+    private readonly HotkeyCapture _hotkeyCapture;
 
     public event EventHandler<FeedbackEventArgs>? FeedbackRequested;
 
@@ -53,6 +55,9 @@ public sealed partial class OverlayWindow : Window
         _themeService = themeService;
 
         InitializeComponent();
+        _hotkeyCapture = new HotkeyCapture(DispatcherQueue);
+        _hotkeyCapture.Captured += OnOpenHotkeyCaptured;
+        _hotkeyCapture.Cancelled += (_, _) => SyncOpenHotkeyUi();
         ConfigureWindow();
         ApplyBackdrop();
         _themeService.Attach(this, () => _configService.Config.Appearance?.Theme ?? "system");
@@ -271,8 +276,21 @@ public sealed partial class OverlayWindow : Window
         });
     }
 
+    /// <summary>First launch: open the overlay once so people know the app exists and how to get back to it.</summary>
+    public void ShowWelcome()
+    {
+        ShowOverlay();
+        ShowStatus(
+            "Welcome to Fast Action",
+            $"Press {HotkeyChord.Format(_configService.Config.Hotkey)} to open this anywhere. "
+            + "Right-click a tile to change it. The app stays in the system tray.",
+            InfoBarSeverity.Informational,
+            autoClose: false);
+    }
+
     public void HideOverlay()
     {
+        StopOpenHotkeyCapture();
         _bindGeneration++;
         ClearStatus();
         AppWindow.Hide();
@@ -282,7 +300,7 @@ public sealed partial class OverlayWindow : Window
         _gridStack.Clear();
     }
 
-    public void ShowStatus(string title, string message, InfoBarSeverity severity = InfoBarSeverity.Error)
+    public void ShowStatus(string title, string message, InfoBarSeverity severity = InfoBarSeverity.Error, bool autoClose = true)
     {
         StatusBar.Title = title;
         StatusBar.Message = message;
@@ -290,7 +308,7 @@ public sealed partial class OverlayWindow : Window
         StatusBar.IsOpen = true;
 
         _statusTimer?.Stop();
-        if (severity is InfoBarSeverity.Success or InfoBarSeverity.Informational)
+        if (autoClose && severity is (InfoBarSeverity.Success or InfoBarSeverity.Informational))
         {
             _statusTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(3) };
             _statusTimer.Tick += (_, _) =>
@@ -489,6 +507,7 @@ public sealed partial class OverlayWindow : Window
     {
         _configService.ConfigChanged -= OnConfigChanged;
         Microsoft.Win32.SystemEvents.DisplaySettingsChanged -= OnDisplaySettingsChanged;
+        _hotkeyCapture.Dispose();
         _acrylicController?.Dispose();
         _acrylicController = null;
         _configurationSource = null;
@@ -752,6 +771,9 @@ public sealed partial class OverlayWindow : Window
         {
             ToolTipService.SetToolTip(button, tile.Name);
         }
+        AutomationProperties.SetName(
+            button,
+            tile.IsEmpty ? $"{tile.Key}, empty" : $"{tile.Key}, {tile.Name}");
         button.Click += Tile_Click;
         button.RightTapped += Tile_RightTapped;
 
@@ -1224,6 +1246,11 @@ public sealed partial class OverlayWindow : Window
     private void SetSettingsOpen(bool open)
     {
         _settingsOpen = open;
+        if (!open)
+        {
+            StopOpenHotkeyCapture();
+        }
+
         SettingsPane.Visibility = open ? Visibility.Visible : Visibility.Collapsed;
         if (open)
         {
@@ -1241,6 +1268,47 @@ public sealed partial class OverlayWindow : Window
         });
         TryFocusOverlay();
     }
+
+    private void RecordOpenHotkeyButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (_hotkeyCapture.IsListening)
+        {
+            StopOpenHotkeyCapture();
+            return;
+        }
+
+        _hotkeyCapture.Start();
+        SyncOpenHotkeyUi();
+    }
+
+    private void OnOpenHotkeyCaptured(object? sender, HotkeyConfig hotkey)
+    {
+        try
+        {
+            _configService.UpdateHotkey(hotkey);
+            ShowStatus("Saved", $"{HotkeyChord.Format(hotkey)} now opens Fast Action.", InfoBarSeverity.Success);
+        }
+        catch (Exception ex)
+        {
+            ShowStatus($"Can’t use {HotkeyChord.Format(hotkey)}", ex.Message, InfoBarSeverity.Error);
+        }
+
+        SyncOpenHotkeyUi();
+    }
+
+    private void StopOpenHotkeyCapture()
+    {
+        if (_hotkeyCapture.IsListening)
+        {
+            _hotkeyCapture.Stop();
+            SyncOpenHotkeyUi();
+        }
+    }
+
+    private void SyncOpenHotkeyUi() =>
+        RecordOpenHotkeyButton.Content = _hotkeyCapture.IsListening
+            ? "Press the new shortcut… (Esc cancels)"
+            : HotkeyChord.Format(_configService.Config.Hotkey);
 
     private void SizeBox_ValueChanged(NumberBox sender, NumberBoxValueChangedEventArgs args)
     {
@@ -1522,6 +1590,7 @@ public sealed partial class OverlayWindow : Window
         {
             var layout = _configService.GetLayout();
             var appearance = _configService.Config.Appearance ?? new AppearanceConfig();
+            SyncOpenHotkeyUi();
             ColumnsBox.Value = layout.RequestedColumns;
             RowsBox.Value = layout.RequestedRows;
             ThemeBox.SelectedIndex = appearance.Theme switch

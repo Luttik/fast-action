@@ -27,13 +27,11 @@ A PowerToys-inspired Windows keyboard overlay. Press a global hotkey to open a Q
 
 ## Install
 
-Once the first release has gone through the one-time WinGet setup described in [Releases & distribution](#releases--distribution):
-
 ```powershell
 winget install Luttik.FastAction
 ```
 
-Until then, or if you'd rather grab it directly, download the latest `FastActionSetup-*.exe` from [Releases](https://github.com/Luttik/fast-action/releases) and run it — it's a normal machine-wide installer (via Inno Setup; requires admin) with a Start Menu shortcut, per-user startup registration (`HKCU\...\Run`), and a clean uninstaller. No separate .NET or Windows App SDK runtime install is required; the app is self-contained.
+Update later with `winget upgrade Luttik.FastAction`. Or download the latest `FastActionSetup-*.exe` from [Releases](https://github.com/Luttik/fast-action/releases) and run it — it's a normal machine-wide installer (via Inno Setup; requires admin) with a Start Menu shortcut, per-user startup registration (`HKCU\...\Run`), and a clean uninstaller. No separate .NET or Windows App SDK runtime install is required; the app is self-contained.
 
 ## Run from source
 
@@ -59,7 +57,7 @@ dotnet build src\FastAction\FastAction.csproj -c Debug -p:Platform=x64
 dotnet run --project src\FastAction\FastAction.csproj -c Debug -p:Platform=x64
 ```
 
-The app starts in the system tray. Default hotkey: **Win+Shift+Space** (registered via a low-level keyboard hook so Win combinations work reliably).
+The app starts in the system tray. Starting it a second time just opens the overlay of the running copy. Default hotkey: **Win+Shift+Space**; change it in the overlay settings (registered via a low-level keyboard hook so Win combinations work reliably).
 
 ## Tray menu
 
@@ -76,7 +74,7 @@ On first launch the app copies an example config to:
 
 `%LOCALAPPDATA%\FastAction\config.yaml`
 
-Edits are watched and reloaded live.
+Edits are watched and reloaded live. If the file has an error, the app tells you, keeps running on the last good config (or the default grid at startup), and copies your file to `config.invalid-<timestamp>.yaml` before saving anything over it.
 
 `runOnStartup` (default `true`) is applied via a per-user `HKCU\...\CurrentVersion\Run` registry entry. The installer writes that entry so silent installs (including WinGet) register startup even before the first launch; the running app then keeps the same value pointed at the current exe and in sync with this setting — on every launch, when you flip **Start with Windows** in the tray menu, or when you edit the config directly.
 
@@ -115,14 +113,14 @@ grids:
           args: []          # optional
           workingDirectory: # optional
       - key: W
-        name: Dev tools
+        name: Windows
         icon:
           type: lucide
           name: wrench      # Assets/Icons/lucide/{name}.svg
           color: orange     # auto | white | slate | blue | green | amber | orange | pink | purple | red
         action:
           type: grid
-          gridId: devtools
+          gridId: windows
       - key: E
         name: Explorer
         icon:
@@ -194,7 +192,7 @@ src/FastAction/          WinUI 3 unpackaged tray app
   Services/              Config, hotkey, actions, icons, theme
   Models/                YAML models + QWERTY layout
   Assets/config.example.yaml   shipped first-run template
-src/FastAction.Tests/    Layout/appearance unit tests (no WinUI)
+src/FastAction.Tests/    Unit tests for config, arguments, hotkeys, layout (no WinUI)
 docs/overlay-mock/       HTML mock used to maintain README screenshots
 docs/screenshots/        PNG stills embedded in this README
 .cursor/skills/readme-screenshots/  How to regenerate those stills
@@ -204,14 +202,14 @@ docs/screenshots/        PNG stills embedded in this README
 
 Releases are cut by pushing a `v*.*.*` tag. Two ways that happens:
 
-- **Automatically**: [.github/workflows/version-bump.yml](.github/workflows/version-bump.yml) bumps the minor version (`X.Y.Z` -> `X.(Y+1).0`) and pushes a new tag every time a PR is merged into `main`.
+- **Automatically**: [.github/workflows/version-bump.yml](.github/workflows/version-bump.yml) bumps the minor version (`X.Y.Z` -> `X.(Y+1).0`), pushes a new tag, and starts the release workflow every time a PR is merged into `main`.
 - **Manually**, e.g. for a patch release:
   ```powershell
   git tag v1.2.3
   git push origin v1.2.3
   ```
 
-Either way, the tag push triggers [.github/workflows/release.yml](.github/workflows/release.yml), which:
+Either way, [.github/workflows/release.yml](.github/workflows/release.yml) runs on that tag and:
 
 1. Publishes a self-contained Release build (`dotnet publish`, currently `win-x64`; other `Platforms` in the csproj can be added to the build matrix later).
 2. Compiles it into `FastActionSetup-<version>-x64.exe` with [Inno Setup](https://jrsoftware.org/isinfo.php) (`installer/FastAction.iss`) — a normal Windows installer with a Start Menu shortcut, per-user `HKCU\...\Run` startup registration, and a proper uninstaller.
@@ -220,17 +218,9 @@ Either way, the tag push triggers [.github/workflows/release.yml](.github/workfl
 
 (The WinGet step lives in the same workflow rather than triggering off `release: published`, because GitHub Actions doesn't fire other workflows off events created by the default `GITHUB_TOKEN`.) The installer is currently unsigned, so Windows SmartScreen may warn on first run until the file builds up reputation; see "Code signing" below if that becomes a priority.
 
-**Status**: [v0.0.1](https://github.com/Luttik/fast-action/releases/tag/v0.0.1) is out. First WinGet submission is open: [microsoft/winget-pkgs#408285](https://github.com/microsoft/winget-pkgs/pull/408285). Once that merges, `winget install Luttik.FastAction` works and later releases auto-update via `release.yml`.
+### WinGet
 
-### WinGet setup (one-time, manual)
-
-`winget-releaser` can only *update* a package that's already in `winget-pkgs` — it can't create the first submission. Status:
-
-1. **Fork `microsoft/winget-pkgs`** — done: [Luttik/winget-pkgs](https://github.com/Luttik/winget-pkgs).
-2. **Create a classic GitHub PAT** with the `public_repo` scope and store it as repo secret `WINGET_TOKEN` — done.
-3. **Submit the first manifest** — done / awaiting merge: [PR #408285](https://github.com/microsoft/winget-pkgs/pull/408285).
-
-After that PR merges, every subsequent tagged release keeps WinGet in sync automatically via the `winget` job in `release.yml`.
+`Luttik.FastAction` is in the [WinGet community repository](https://github.com/microsoft/winget-pkgs/tree/master/manifests/l/Luttik/FastAction). The `winget` job opens an update PR there for each release, using the `WINGET_TOKEN` repo secret (a classic PAT with `public_repo`) and the [Luttik/winget-pkgs](https://github.com/Luttik/winget-pkgs) fork.
 
 ### Code signing
 
@@ -254,7 +244,9 @@ Once published, `winget` also picks up the Store listing automatically via its `
 
 ## Development
 
-CI runs on every push/PR to `main` (see [.github/workflows/ci.yml](.github/workflows/ci.yml)): a Release build, `dotnet format` verification, `ruff` for the Python scripts, and `PSScriptAnalyzer` for the PowerShell scripts.
+CI runs on every push/PR to `main` (see [.github/workflows/ci.yml](.github/workflows/ci.yml)): a Release build, unit tests, `dotnet format`, `ruff` (Python), `PSScriptAnalyzer` (PowerShell), `actionlint` and `zizmor` (workflows), and CodeQL (security).
+
+C# analyzers ([Meziantou.Analyzer](https://github.com/meziantou/Meziantou.Analyzer), [VS Threading Analyzers](https://github.com/microsoft/vs-threading) and the built-in .NET rules) run in every build. They are warnings locally and errors in CI; severities live in `.editorconfig`.
 
 To check the same things locally before pushing:
 
@@ -265,7 +257,7 @@ dotnet build src\FastAction\FastAction.csproj -c Release -p:Platform=x64
 # C# style/format check (add `dotnet format FastAction.sln` without --verify-no-changes to auto-fix)
 dotnet format FastAction.sln --verify-no-changes
 
-# Layout unit tests (no WinUI)
+# Unit tests (no WinUI)
 dotnet test src\FastAction.Tests\FastAction.Tests.csproj
 
 # Python lint/format (scripts/build_icons.py)

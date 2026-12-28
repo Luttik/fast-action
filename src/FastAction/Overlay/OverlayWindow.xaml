@@ -34,6 +34,7 @@
                 Spacing="4">
                 <Button
                     x:Name="SettingsToggleButton"
+                    AutomationProperties.Name="Settings"
                     Width="32"
                     Height="28"
                     Padding="0"
@@ -43,6 +44,7 @@
                 </Button>
                 <Button
                     x:Name="CloseOverlayButton"
+                    AutomationProperties.Name="Close"
                     Width="32"
                     Height="28"
                     Padding="0"
@@ -64,6 +66,20 @@
             CornerRadius="8"
             Visibility="Collapsed">
             <StackPanel Spacing="12">
+                <Grid ColumnSpacing="16">
+                    <TextBlock
+                        VerticalAlignment="Center"
+                        Style="{StaticResource CaptionTextBlockStyle}"
+                        Text="Open shortcut" />
+                    <Button
+                        x:Name="RecordOpenHotkeyButton"
+                        MinWidth="168"
+                        HorizontalAlignment="Right"
+                        AutomationProperties.Name="Change the shortcut that opens Fast Action"
+                        Click="RecordOpenHotkeyButton_Click"
+                        ToolTipService.ToolTip="Click, then press the new shortcut" />
+                </Grid>
+
                 <Grid ColumnSpacing="16">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="*" />
@@ -127,6 +143,7 @@
                         <TextBlock FontSize="11" Text="Theme" />
                         <ComboBox
                             x:Name="ThemeBox"
+                            AutomationProperties.Name="Theme"
                             HorizontalAlignment="Stretch"
                             SelectionChanged="AppearanceCombo_SelectionChanged">
                             <x:String>System</x:String>
@@ -138,6 +155,7 @@
                         <TextBlock FontSize="11" Text="Tiles" />
                         <ComboBox
                             x:Name="TileSizeBox"
+                            AutomationProperties.Name="Tile size"
                             HorizontalAlignment="Stretch"
                             SelectionChanged="AppearanceCombo_SelectionChanged">
                             <x:String>Compact</x:String>
@@ -149,6 +167,7 @@
                         <TextBlock FontSize="11" Text="Corners" />
                         <ComboBox
                             x:Name="CornerBox"
+                            AutomationProperties.Name="Corners"
                             HorizontalAlignment="Stretch"
                             SelectionChanged="AppearanceCombo_SelectionChanged">
                             <x:String>Sharp</x:String>
@@ -173,6 +192,7 @@
                         <TextBlock x:Name="OpacityLabel" FontSize="11" Text="Opacity" />
                         <Slider
                             x:Name="OpacitySlider"
+                            AutomationProperties.Name="Opacity"
                             Maximum="100"
                             Minimum="20"
                             StepFrequency="1"
@@ -183,6 +203,7 @@
                         <TextBlock FontSize="11" Text="Blur" />
                         <ComboBox
                             x:Name="BlurBox"
+                            AutomationProperties.Name="Blur"
                             HorizontalAlignment="Stretch"
                             SelectionChanged="AppearanceCombo_SelectionChanged">
                             <x:String>Standard</x:String>
