@@ -31,10 +31,6 @@
         <Grid
             x:Name="MenuRow"
             Padding="8,4,8,0">
-            <MenuBar
-                x:Name="OverlayMenu"
-                HorizontalAlignment="Left"
-                VerticalAlignment="Center" />
             <StackPanel
                 HorizontalAlignment="Right"
                 VerticalAlignment="Center"
@@ -244,6 +240,10 @@
                                 </StackPanel>
                             </Grid>
                         </StackPanel>
+
+                        <Border Height="1" Background="{ThemeResource DividerStrokeColorDefaultBrush}" />
+
+                        <TextBlock Style="{StaticResource FieldLabelStyle}" Text="Click a tile below to change it." />
                     </StackPanel>
                 </Border>
 

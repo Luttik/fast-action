@@ -1,6 +1,6 @@
 ---
 name: readme-screenshots
-description: Create and maintain Fast Actions README overlay screenshots from the HTML mock. Use when the overlay UI, layout, appearance, menu bar, or tile chrome changes, or when README stills look stale.
+description: Create and maintain Fast Actions README overlay screenshots from the HTML mock. Use when the overlay UI, layout, appearance, or tile chrome changes, or when README stills look stale.
 ---
 
 # README overlay screenshots
@@ -11,7 +11,7 @@ Fast Actions is a WinUI 3 Windows overlay. Cloud agents usually cannot run it. R
 
 | Path | Role |
 | --- | --- |
-| `docs/overlay-mock/overlay.html` | Visual mock of the overlay (menu bar, grid, settings) |
+| `docs/overlay-mock/overlay.html` | Visual mock of the overlay (grid, settings) |
 | `docs/overlay-mock/tile-edit.html` | Visual mock of the shortcut editor (Lucide color) |
 | `docs/screenshots/*.png` | Committed stills embedded in `README.md` |
 | `scripts/capture_overlay_screenshots.py` | Regenerates the PNGs |
@@ -27,14 +27,13 @@ When you change overlay chrome, tile content, settings, or palette, **update the
 
 ## Views to capture
 
-Serve `docs/overlay-mock` and shoot `#overlay` (or a clip around the overlay plus overflowing flyouts):
+Serve `docs/overlay-mock` and shoot `#overlay`:
 
 | File | URL query |
 | --- | --- |
 | `docs/screenshots/overlay-4x4.png` | `overlay.html?view=overlay` (default 4×4 from `1`) |
 | `docs/screenshots/overlay-3x3.png` | `overlay.html?view=overlay&start=Q&cols=3&rows=3` |
 | `docs/screenshots/overlay-settings.png` | `overlay.html?view=settings` |
-| `docs/screenshots/overlay-grid-menu.png` | `overlay.html?view=grid-menu` |
 | `docs/screenshots/overlay-tile-edit.png` | `tile-edit.html` (shortcut editor + Lucide palette) |
 
 Include recognizable app names/icons so the grid is readable. Do not leave a wide empty frame around a small grid.
@@ -45,7 +44,7 @@ Preferred, if Playwright MCP is available:
 
 1. `python -m http.server 8765 --directory docs/overlay-mock`
 2. Open each URL above.
-3. Screenshot `#overlay` (full page only for `grid-menu` if the flyout clips).
+3. Screenshot `#overlay`.
 4. Write PNGs to `docs/screenshots/` using the filenames in the table.
 
 Or run:
