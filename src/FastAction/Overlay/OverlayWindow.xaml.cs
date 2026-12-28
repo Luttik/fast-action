@@ -250,6 +250,7 @@ public sealed partial class OverlayWindow : Window
 
         AppWindow.Show();
         _isVisible = true;
+        WindowFrame.Remove(WindowNative.GetWindowHandle(this));
         // Hidden windows often report stale DPI; correct size after show on the target monitor.
         PositionOnCursorMonitor();
         ForceForeground();
@@ -416,6 +417,7 @@ public sealed partial class OverlayWindow : Window
         AppWindow.Hide();
 
         var hwnd = WindowNative.GetWindowHandle(this);
+        WindowFrame.Remove(hwnd);
         var windowId = Microsoft.UI.Win32Interop.GetWindowIdFromWindow(hwnd);
         var appWindow = AppWindow.GetFromWindowId(windowId);
         appWindow.Title = "Fast Action";
@@ -427,6 +429,7 @@ public sealed partial class OverlayWindow : Window
     {
         var appearance = _configService.Config.Appearance ?? new AppearanceConfig();
         var dark = IsDarkTheme();
+        WindowFrame.ApplyOutline(WindowNative.GetWindowHandle(this), dark);
         var baseColor = dark ? Color.FromArgb(255, 32, 32, 32) : Color.FromArgb(255, 243, 243, 243);
         var opacity = AppearanceConfig.NormalizeOpacity(appearance.Opacity) / 100.0;
         var useAcrylic = appearance.Acrylic && DesktopAcrylicController.IsSupported();
@@ -736,7 +739,7 @@ public sealed partial class OverlayWindow : Window
             content.Children.Add(new TextBlock
             {
                 Text = tile.Name,
-                FontSize = tileSize <= AppearanceConfig.CompactTileSize ? 9 : 10,
+                FontSize = tileSize <= AppearanceConfig.CompactTileSize ? 10 : 11,
                 FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
                 TextAlignment = Microsoft.UI.Xaml.TextAlignment.Center,
                 TextTrimming = Microsoft.UI.Xaml.TextTrimming.CharacterEllipsis,
@@ -763,10 +766,13 @@ public sealed partial class OverlayWindow : Window
             CornerRadius = new CornerRadius(corner),
             Content = content,
         };
-        if (!string.IsNullOrWhiteSpace(tile.Name))
+        if (content.Children.OfType<TextBlock>().FirstOrDefault() is { } nameLabel)
         {
-            ToolTipService.SetToolTip(button, tile.Name);
+            // Only useful when the name doesn't fit; otherwise it just covers the tile.
+            nameLabel.IsTextTrimmedChanged += (sender, _) =>
+                ToolTipService.SetToolTip(button, sender.IsTextTrimmed ? tile.Name : null);
         }
+
         AutomationProperties.SetName(
             button,
             tile.IsEmpty ? $"{tile.Key}, empty" : $"{tile.Key}, {tile.Name}");
@@ -779,7 +785,7 @@ public sealed partial class OverlayWindow : Window
             Text = tile.Key,
             FontSize = 11,
             FontWeight = Microsoft.UI.Text.FontWeights.SemiBold,
-            Opacity = tile.IsEmpty ? 0.35 : 0.7,
+            Opacity = tile.IsEmpty ? 0.45 : 0.7,
             Margin = new Thickness(8, 5, 0, 0),
             HorizontalAlignment = HorizontalAlignment.Left,
             VerticalAlignment = VerticalAlignment.Top,
@@ -1390,7 +1396,7 @@ public sealed partial class OverlayWindow : Window
         }
 
         var opacity = AppearanceConfig.NormalizeOpacity((int)Math.Round(OpacitySlider.Value));
-        OpacityLabel.Text = $"Opacity  {opacity}%";
+        OpacityLabel.Text = $"Opacity: {opacity}%";
         _opacitySaveTimer?.Stop();
         _opacitySaveTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(250) };
         _opacitySaveTimer.Tick += (_, _) =>
@@ -1614,10 +1620,10 @@ public sealed partial class OverlayWindow : Window
             };
             AcrylicSwitch.IsOn = appearance.Acrylic;
             OpacitySlider.Value = AppearanceConfig.NormalizeOpacity(appearance.Opacity);
-            OpacityLabel.Text = $"Opacity  {AppearanceConfig.NormalizeOpacity(appearance.Opacity)}%";
+            OpacityLabel.Text = $"Opacity: {AppearanceConfig.NormalizeOpacity(appearance.Opacity)}%";
             BlurBox.IsEnabled = appearance.Acrylic;
             BlurBox.SelectedIndex = AppearanceConfig.NormalizeAcrylicBlur(appearance.AcrylicBlur) == "soft" ? 1 : 0;
-            OriginHint.Text = $"Top-left is {layout.StartKey}. Highlight shows the {layout.RequestedColumns}×{layout.RequestedRows} slice.";
+            OriginHint.Text = $"Click the key for the top-left tile. Now {layout.StartKey}, {layout.RequestedColumns}×{layout.RequestedRows}.";
             if (_settingsOpen)
             {
                 BuildOriginPicker();

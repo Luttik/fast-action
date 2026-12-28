@@ -55,10 +55,10 @@ public sealed partial class MainWindow : Window
     private void SetupTrayIcon()
     {
         var flyout = new MenuFlyout();
-        flyout.Items.Add(CreateMenuItem("Open overlay", (_, _) => ShowOverlay()));
-        flyout.Items.Add(CreateMenuItem("Settings", (_, _) => _overlay?.ShowOverlaySettings()));
-        flyout.Items.Add(CreateMenuItem("Open config folder", (_, _) => _configService.OpenConfigFolder()));
-        flyout.Items.Add(CreateMenuItem("Reload config", (_, _) =>
+        flyout.Items.Add(CreateMenuItem("Open overlay", () => _overlay?.ShowOverlay()));
+        flyout.Items.Add(CreateMenuItem("Settings", () => _overlay?.ShowOverlaySettings()));
+        flyout.Items.Add(CreateMenuItem("Open config folder", () => _configService.OpenConfigFolder()));
+        flyout.Items.Add(CreateMenuItem("Reload config", () =>
         {
             try
             {
@@ -77,24 +77,11 @@ public sealed partial class MainWindow : Window
             Text = "Start with Windows",
             IsChecked = _configService.Config.RunOnStartup,
         };
-        _startupMenuItem.Click += (_, _) =>
-        {
-            var enabled = _startupMenuItem.IsChecked;
-            try
-            {
-                StartupService.SetEnabled(enabled);
-                _configService.SetRunOnStartup(enabled);
-            }
-            catch (Exception ex)
-            {
-                _startupMenuItem.IsChecked = !enabled;
-                ShowTrayFeedback("Couldn’t update startup setting", ex.Message);
-            }
-        };
+        _startupMenuItem.Command = CreateMenuCommand(ToggleStartup);
         flyout.Items.Add(_startupMenuItem);
 
         flyout.Items.Add(new MenuFlyoutSeparator());
-        flyout.Items.Add(CreateMenuItem("Exit", (_, _) =>
+        flyout.Items.Add(CreateMenuItem("Exit", () =>
         {
             _trayIcon?.Dispose();
             _hotkeyService.Dispose();
@@ -106,7 +93,7 @@ public sealed partial class MainWindow : Window
         {
             ToolTipText = "Fast Action",
             ContextFlyout = flyout,
-            MenuActivation = H.NotifyIcon.Core.PopupActivationMode.LeftOrRightClick,
+            MenuActivation = H.NotifyIcon.Core.PopupActivationMode.RightClick,
             NoLeftClickDelay = true,
         };
 
@@ -167,11 +154,33 @@ public sealed partial class MainWindow : Window
     [System.Runtime.InteropServices.DllImport("user32.dll", SetLastError = true)]
     private static extern bool DestroyIcon(IntPtr hIcon);
 
-    private static MenuFlyoutItem CreateMenuItem(string text, RoutedEventHandler handler)
+    private MenuFlyoutItem CreateMenuItem(string text, Action action) =>
+        new() { Text = text, Command = CreateMenuCommand(action) };
+
+    /// <summary>
+    /// The tray shows a native Windows menu that only runs an item's Command. It never raises
+    /// Click and doesn't flip IsChecked. The action is queued so the menu can close first.
+    /// </summary>
+    private SimpleCommand CreateMenuCommand(Action action) => new(() =>
+        DispatcherQueue.TryEnqueue(() =>
+        {
+            try
+            {
+                action();
+            }
+            catch (Exception ex)
+            {
+                ErrorLog.Write("tray-menu", ex);
+                ShowTrayFeedback("That didn’t work", ex.Message);
+            }
+        }));
+
+    private void ToggleStartup()
     {
-        var item = new MenuFlyoutItem { Text = text };
-        item.Click += handler;
-        return item;
+        var enabled = !_configService.Config.RunOnStartup;
+        StartupService.SetEnabled(enabled);
+        _configService.SetRunOnStartup(enabled);
+        _startupMenuItem?.IsChecked = enabled;
     }
 
     public void AttachOverlay(OverlayWindow overlay)

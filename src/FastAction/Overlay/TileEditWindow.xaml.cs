@@ -15,6 +15,9 @@ namespace FastAction.Overlay;
 
 public sealed partial class TileEditWindow : Window
 {
+    private static readonly string[] IconTypes = ["lucide", "app", "svg"];
+    private static readonly string[] ActionTypes = ["shell", "grid", "hotkey"];
+
     public enum EditResult
     {
         Cancel,
@@ -92,6 +95,10 @@ public sealed partial class TileEditWindow : Window
         window.Activate();
         return completion.Task;
     }
+
+    private string SelectedIconType => IconTypes[Math.Max(0, IconTypeBox.SelectedIndex)];
+
+    private string SelectedActionType => ActionTypes[Math.Max(0, ActionTypeBox.SelectedIndex)];
 
     /// <summary>Test helper: build current form values and save.</summary>
     public void CommitSaveForTest()
@@ -188,7 +195,7 @@ public sealed partial class TileEditWindow : Window
             NameBox.Text = existing?.Name ?? string.Empty;
 
             var iconType = existing?.Icon.Type?.ToLowerInvariant() ?? "lucide";
-            IconTypeBox.SelectedItem = iconType;
+            IconTypeBox.SelectedIndex = Math.Max(0, Array.IndexOf(IconTypes, iconType));
             IconValueBox.Text = iconType is "app" or "svg"
                 ? existing?.Icon.Path ?? string.Empty
                 : existing?.Icon.Name ?? "circle";
@@ -196,7 +203,7 @@ public sealed partial class TileEditWindow : Window
             BuildLucideColorSwatches();
 
             var actionType = existing?.Action.Type?.ToLowerInvariant() ?? "shell";
-            ActionTypeBox.SelectedItem = actionType;
+            ActionTypeBox.SelectedIndex = Math.Max(0, Array.IndexOf(ActionTypes, actionType));
             if (string.Equals(actionType, "grid", StringComparison.OrdinalIgnoreCase))
             {
                 _recordedHotkey = null;
@@ -238,7 +245,7 @@ public sealed partial class TileEditWindow : Window
 
     private void SyncActionFields()
     {
-        var actionType = (ActionTypeBox.SelectedItem as string ?? "shell").ToLowerInvariant();
+        var actionType = SelectedActionType;
         if (actionType != "hotkey")
         {
             StopHotkeyCapture();
@@ -349,7 +356,7 @@ public sealed partial class TileEditWindow : Window
 
     private void SyncBrowseVisibility()
     {
-        var type = (IconTypeBox.SelectedItem as string ?? "lucide").ToLowerInvariant();
+        var type = SelectedIconType;
         BrowseButton.Visibility = type is "app" or "svg" ? Visibility.Visible : Visibility.Collapsed;
         LucideColorPanel.Visibility = type == "lucide" ? Visibility.Visible : Visibility.Collapsed;
         IconValueBox.Header = type switch
@@ -430,7 +437,7 @@ public sealed partial class TileEditWindow : Window
 
     private IconConfig BuildIconConfig()
     {
-        var iconType = (IconTypeBox.SelectedItem as string ?? "lucide").Trim().ToLowerInvariant();
+        var iconType = SelectedIconType;
         var iconValue = IconValueBox.Text.Trim();
         return new IconConfig
         {
@@ -492,7 +499,7 @@ public sealed partial class TileEditWindow : Window
 
     private async Task BrowseAsync()
     {
-        var type = (IconTypeBox.SelectedItem as string ?? "lucide").ToLowerInvariant();
+        var type = SelectedIconType;
         var presenter = AppWindow.Presenter as OverlappedPresenter;
         var wasAlwaysOnTop = presenter?.IsAlwaysOnTop ?? false;
 
@@ -633,7 +640,7 @@ public sealed partial class TileEditWindow : Window
 
     private ActionItemConfig BuildItem()
     {
-        var actionType = (ActionTypeBox.SelectedItem as string ?? "shell").Trim().ToLowerInvariant();
+        var actionType = SelectedActionType;
         var primary = CommandBox.Text.Trim();
         var name = NameBox.Text.Trim();
         if (string.IsNullOrWhiteSpace(name))

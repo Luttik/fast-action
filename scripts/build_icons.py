@@ -21,6 +21,8 @@ NAVY = (15, 23, 41)
 TILE = (36, 45, 61)
 TEAL = (36, 188, 168)
 PLAY = (255, 255, 255)
+# Outer part of the mark that only holds the shell; the tiles start at 14%.
+EDGE_BAND = 0.1
 LIGHT_SHELL = (242, 245, 247)
 LIGHT_TILE = (220, 226, 234)
 
@@ -92,6 +94,33 @@ def make_corners_transparent(im: Image.Image, threshold: int = 96) -> Image.Imag
     return im
 
 
+def remove_light_fringe(im: Image.Image) -> Image.Image:
+    """Turn light pixels along the outer edge into see-through shell colour.
+
+    They are the shell blended with a white background, and show up as white
+    dots around the icon on a dark Start menu.
+    """
+    im = im.convert("RGBA")
+    w, h = im.size
+    band = max(1, round(min(w, h) * EDGE_BAND))
+    px = im.load()
+    assert px is not None
+
+    for y in range(h):
+        for x in range(w):
+            if band <= x < w - band and band <= y < h - band:
+                continue
+            r, g, b, a = px[x, y]
+            if a == 0:
+                continue
+            # 1.0 is pure shell, 0.0 is pure white background.
+            coverage = sum((255 - c) / (255 - s) for c, s in zip((r, g, b), NAVY, strict=True)) / 3
+            alpha = round(a * max(0.0, min(1.0, coverage)))
+            px[x, y] = (*NAVY, alpha) if alpha else (0, 0, 0, 0)
+
+    return im
+
+
 def invert_for_dark_mode(im: Image.Image) -> Image.Image:
     """Build a light-shell mark that reads clearly on dark taskbars."""
     im = im.convert("RGBA")
@@ -133,17 +162,18 @@ def load_mark(size: int, path: Path | None) -> Image.Image:
             img = img.resize((size, size), Image.Resampling.LANCZOS)
     else:
         img = src256.resize((size, size), Image.Resampling.LANCZOS)
-    return make_corners_transparent(img)
+    return remove_light_fringe(make_corners_transparent(img))
 
 
 # Source marks (may still have light corner filler — we strip it).
 raw256 = Image.open(brand / "mark-256.png").convert("RGBA")
-src256 = make_corners_transparent(raw256)
+src256 = remove_light_fringe(make_corners_transparent(raw256))
 src256.save(brand / "mark-256.png")
 
 # Keep mark-512 in sync if present.
 if (brand / "mark-512.png").exists():
-    make_corners_transparent(Image.open(brand / "mark-512.png")).save(brand / "mark-512.png")
+    mark512 = make_corners_transparent(Image.open(brand / "mark-512.png"))
+    remove_light_fringe(mark512).save(brand / "mark-512.png")
 
 sizes = {
     16: brand / "mark-16.png",

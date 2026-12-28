@@ -61,6 +61,8 @@ The app starts in the system tray. Starting it a second time just opens the over
 
 ## Tray menu
 
+Left-click the tray icon to open the overlay. Right-click it for the menu:
+
 - **Open overlay** — show the root grid
 - **Settings** — show the overlay with the layout/appearance pane open
 - **Open config folder** — `%LOCALAPPDATA%\FastAction`

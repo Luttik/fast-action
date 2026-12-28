@@ -58,6 +58,63 @@ public static class OverlayProbe
     [DllImport("user32.dll")] private static extern bool GetClientRect(IntPtr hwnd, out Rect rect);
     [DllImport("user32.dll")] private static extern int GetWindowLong(IntPtr hwnd, int index);
 
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern int GetWindowText(IntPtr hwnd, StringBuilder text, int max);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern int GetClassName(IntPtr hwnd, StringBuilder text, int max);
+    [DllImport("user32.dll")] private static extern bool PostMessage(IntPtr hwnd, uint message, IntPtr wParam, IntPtr lParam);
+
+    private static IntPtr Find(int processId, string titlePrefix, string className)
+    {
+        IntPtr found = IntPtr.Zero;
+        EnumWindows((hwnd, param) =>
+        {
+            uint owner;
+            GetWindowThreadProcessId(hwnd, out owner);
+            if (owner != processId) return true;
+            var text = new StringBuilder(256);
+            if (titlePrefix != null) GetWindowText(hwnd, text, 256); else GetClassName(hwnd, text, 256);
+            bool match = titlePrefix != null
+                ? text.ToString().StartsWith(titlePrefix)
+                : text.ToString() == className && IsWindowVisible(hwnd);
+            if (match) found = hwnd;
+            return !match;
+        }, IntPtr.Zero);
+        return found;
+    }
+
+    // Right-clicks the tray icon and picks the nth item with the keyboard, like a user would.
+    public static void PickTrayItem(int processId, int position)
+    {
+        IntPtr tray = Find(processId, "H.NotifyIcon_", null);
+        if (tray == IntPtr.Zero) throw new Exception("No tray icon.");
+        PostMessage(tray, 0x400, IntPtr.Zero, (IntPtr)0x205);
+        IntPtr menu = IntPtr.Zero;
+        for (int i = 0; i < 50 && menu == IntPtr.Zero; i++)
+        {
+            System.Threading.Thread.Sleep(100);
+            menu = Find(processId, null, "#32768");
+        }
+        if (menu == IntPtr.Zero) throw new Exception("The tray menu did not open.");
+        System.Threading.Thread.Sleep(300);
+        for (int i = 0; i < position; i++) PostMessage(menu, 0x100, (IntPtr)0x28, IntPtr.Zero);
+        PostMessage(menu, 0x100, (IntPtr)0x0D, IntPtr.Zero);
+        System.Threading.Thread.Sleep(2000);
+    }
+
+    public static int Height(int processId)
+    {
+        int largest = 0;
+        EnumWindows((hwnd, param) =>
+        {
+            uint owner;
+            Rect rect;
+            GetWindowThreadProcessId(hwnd, out owner);
+            if (owner == processId && IsWindowVisible(hwnd) && GetWindowRect(hwnd, out rect))
+                largest = Math.Max(largest, rect.Bottom - rect.Top);
+            return true;
+        }, IntPtr.Zero);
+        return largest;
+    }
+
     // Largest visible window of the process: "frameWidth frameHeight style exStyle", or null.
     public static string Describe(int processId)
     {
@@ -106,6 +163,25 @@ try {
     if (-not $frame) { throw "The overlay is not visible." }
     if (-not $frame.StartsWith("0 0 ")) { throw "Windows draws a frame around the overlay (width height style exstyle): $frame" }
     Write-Output "PASS no window frame"
+
+    # Tray menu: 1 Open overlay, 2 Settings, 3 Open config folder, 4 Reload config, 5 Start with Windows, 6 Exit
+    $gridHeight = [OverlayProbe]::Height($first.Id)
+    [OverlayProbe]::PickTrayItem($first.Id, 2)
+    $settingsHeight = [OverlayProbe]::Height($first.Id)
+    if ($settingsHeight -le $gridHeight) { throw "Tray > Settings did nothing ($gridHeight -> $settingsHeight)." }
+    Write-Output "PASS tray: Settings"
+
+    [OverlayProbe]::PickTrayItem($first.Id, 5)
+    $run = Get-ItemProperty "HKCU:\Software\Microsoft\Windows\CurrentVersion\Run"
+    if ($run.PSObject.Properties.Name -contains "FastAction") { throw "Tray > Start with Windows did nothing." }
+    if ((Get-Content (Join-Path $data "config.yaml") -Raw) -notmatch "(?i)runOnStartup: false") {
+        throw "Tray > Start with Windows was not saved."
+    }
+    Write-Output "PASS tray: Start with Windows"
+
+    [OverlayProbe]::PickTrayItem($first.Id, 6)
+    if (-not $first.WaitForExit(10000)) { throw "Tray > Exit did nothing." }
+    Write-Output "PASS tray: Exit"
 }
 finally {
     if (-not $first.HasExited) { $first.Kill(); $first.WaitForExit() }

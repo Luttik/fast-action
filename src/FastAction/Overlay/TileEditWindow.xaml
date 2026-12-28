@@ -59,8 +59,9 @@
 
         <ScrollViewer
             Grid.Row="1"
+            Margin="0,0,-20,0"
             VerticalScrollBarVisibility="Auto">
-            <StackPanel Spacing="12">
+            <StackPanel Margin="0,0,20,0" Spacing="12">
                 <TextBox
                     x:Name="NameBox"
                     Header="Name"
@@ -69,11 +70,12 @@
                 <ComboBox
                     x:Name="IconTypeBox"
                     HorizontalAlignment="Stretch"
-                    Header="Icon type"
+                    Header="Icon from"
                     SelectionChanged="IconTypeBox_SelectionChanged">
-                    <x:String>lucide</x:String>
-                    <x:String>app</x:String>
-                    <x:String>svg</x:String>
+                    <!-- Same order as IconTypes in the code-behind. -->
+                    <x:String>Built-in icon</x:String>
+                    <x:String>App’s own icon</x:String>
+                    <x:String>SVG file</x:String>
                 </ComboBox>
 
                 <Grid ColumnSpacing="8">
@@ -100,7 +102,7 @@
                     Spacing="6">
                     <TextBlock
                         Style="{StaticResource CaptionTextBlockStyle}"
-                        Text="Lucide color" />
+                        Text="Icon color" />
                     <TextBlock
                         FontSize="11"
                         Foreground="{ThemeResource TextFillColorSecondaryBrush}"
@@ -119,11 +121,12 @@
                 <ComboBox
                     x:Name="ActionTypeBox"
                     HorizontalAlignment="Stretch"
-                    Header="Action type"
+                    Header="What it does"
                     SelectionChanged="ActionTypeBox_SelectionChanged">
-                    <x:String>shell</x:String>
-                    <x:String>grid</x:String>
-                    <x:String>hotkey</x:String>
+                    <!-- Same order as ActionTypes in the code-behind. -->
+                    <x:String>Open an app, folder or link</x:String>
+                    <x:String>Open another grid</x:String>
+                    <x:String>Press a shortcut</x:String>
                 </ComboBox>
 
                 <StackPanel
@@ -185,7 +188,6 @@
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="Auto" />
-                <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
             <Button
                 x:Name="ClearButton"
@@ -194,10 +196,12 @@
                 Content="Clear" />
             <Button
                 Grid.Column="1"
+                MinWidth="96"
                 Click="CancelButton_Click"
                 Content="Cancel" />
             <Button
-                Grid.Column="3"
+                Grid.Column="2"
+                MinWidth="96"
                 Click="SaveButton_Click"
                 Content="Save"
                 Style="{StaticResource AccentButtonStyle}" />
