@@ -7,6 +7,7 @@
     <Grid
         x:Name="RootGrid"
         Padding="20"
+        Background="{ThemeResource SolidBackgroundFillColorBaseBrush}"
         RowSpacing="16">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
@@ -169,7 +170,7 @@
 
                 <TextBox
                     x:Name="ArgsBox"
-                    Header="Args (optional, quote values with spaces)" />
+                    Header="Arguments (optional, quote values with spaces)" />
 
                 <TextBox
                     x:Name="CwdBox"

@@ -39,7 +39,8 @@ public sealed partial class OverlayWindow : Window
     private PointInt32 _dragStartWindow;
     private DispatcherTimer? _statusTimer;
     private DispatcherTimer? _opacitySaveTimer;
-    private bool _suppressSettingsEvents;
+    // On until the first sync: loading the XAML already raises ValueChanged, which saved 20% opacity.
+    private bool _suppressSettingsEvents = true;
     private bool _settingsOpen;
     private readonly HotkeyCapture _hotkeyCapture;
 
@@ -250,7 +251,6 @@ public sealed partial class OverlayWindow : Window
 
         AppWindow.Show();
         _isVisible = true;
-        WindowFrame.Remove(WindowNative.GetWindowHandle(this));
         // Hidden windows often report stale DPI; correct size after show on the target monitor.
         PositionOnCursorMonitor();
         ForceForeground();
@@ -841,6 +841,7 @@ public sealed partial class OverlayWindow : Window
             var near = AppWindow.Position;
             var (result, item) = await TileEditWindow.ShowAsync(
                 _iconResolver,
+                IsDarkTheme(),
                 key,
                 existing,
                 near);
@@ -971,6 +972,7 @@ public sealed partial class OverlayWindow : Window
         ErrorLog.Write("smoke-open-editor");
         var editTask = TileEditWindow.ShowAsync(
             _iconResolver,
+            IsDarkTheme(),
             key,
             existing,
             AppWindow.Position,
@@ -1623,7 +1625,7 @@ public sealed partial class OverlayWindow : Window
             OpacityLabel.Text = $"Opacity: {AppearanceConfig.NormalizeOpacity(appearance.Opacity)}%";
             BlurBox.IsEnabled = appearance.Acrylic;
             BlurBox.SelectedIndex = AppearanceConfig.NormalizeAcrylicBlur(appearance.AcrylicBlur) == "soft" ? 1 : 0;
-            OriginHint.Text = $"Click the key for the top-left tile. Now {layout.StartKey}, {layout.RequestedColumns}×{layout.RequestedRows}.";
+            OriginHint.Text = "Click a key to make it the top-left tile.";
             if (_settingsOpen)
             {
                 BuildOriginPicker();

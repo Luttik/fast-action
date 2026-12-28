@@ -39,24 +39,28 @@ public sealed partial class TileEditWindow : Window
     private HotkeyConfig? _recordedHotkey;
     private string _lucideColor = LucidePalette.Auto;
 
+    private readonly bool _dark;
+
     private TileEditWindow(
         IconResolver iconResolver,
+        bool dark,
         string key,
         ActionItemConfig? existing,
         TaskCompletionSource<(EditResult Result, ActionItemConfig? Item)> completion)
     {
         _iconResolver = iconResolver;
+        _dark = dark;
         _key = key;
         _canClear = existing is not null;
         _completion = completion;
-        _activatedHandler = (_, _) => ApplySystemTheme();
+        _activatedHandler = (_, _) => ApplyTheme();
         _hotkeyCapture = new HotkeyCapture(Microsoft.UI.Dispatching.DispatcherQueue.GetForCurrentThread());
         _hotkeyCapture.Captured += OnHotkeyCaptured;
         _hotkeyCapture.Cancelled += OnHotkeyCaptureCancelled;
 
         InitializeComponent();
         ConfigureWindow();
-        ApplySystemTheme();
+        ApplyTheme();
 
         _previewTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(180) };
         _previewTimer.Tick += (_, _) =>
@@ -80,6 +84,7 @@ public sealed partial class TileEditWindow : Window
 
     public static Task<(EditResult Result, ActionItemConfig? Item)> ShowAsync(
         IconResolver iconResolver,
+        bool dark,
         string key,
         ActionItemConfig? existing,
         PointInt32? nearPoint = null,
@@ -89,7 +94,7 @@ public sealed partial class TileEditWindow : Window
         // then mutates WinUI controls, which requires the UI dispatcher thread.
         var completion = new TaskCompletionSource<(EditResult, ActionItemConfig?)>();
 
-        var window = new TileEditWindow(iconResolver, key, existing, completion);
+        var window = new TileEditWindow(iconResolver, dark, key, existing, completion);
         window.PositionNear(nearPoint);
         onReady?.Invoke(window);
         window.Activate();
@@ -128,12 +133,12 @@ public sealed partial class TileEditWindow : Window
         }
 
         // ~DIP size; Resize uses physical pixels — convert via DPI after show.
-        ResizeDips(440, 620);
+        ResizeDips(440, 720);
     }
 
     private void PositionNear(PointInt32? nearPoint)
     {
-        ResizeDips(440, 620);
+        ResizeDips(440, 720);
         if (nearPoint is null)
         {
             return;
@@ -155,7 +160,7 @@ public sealed partial class TileEditWindow : Window
             (int)Math.Round(heightDip * scale)));
     }
 
-    private void ApplySystemTheme()
+    private void ApplyTheme()
     {
         if (_isClosed)
         {
@@ -178,10 +183,8 @@ public sealed partial class TileEditWindow : Window
             return;
         }
 
-        var settings = new Windows.UI.ViewManagement.UISettings();
-        var background = settings.GetColorValue(Windows.UI.ViewManagement.UIColorType.Background);
-        var isDark = background.R < 128 && background.G < 128 && background.B < 128;
-        root.RequestedTheme = isDark ? ElementTheme.Dark : ElementTheme.Light;
+        root.RequestedTheme = _dark ? ElementTheme.Dark : ElementTheme.Light;
+        AppWindow.TitleBar.PreferredTheme = _dark ? TitleBarTheme.Dark : TitleBarTheme.Light;
     }
 
     private void Populate(ActionItemConfig? existing)
@@ -273,7 +276,7 @@ public sealed partial class TileEditWindow : Window
                 CommandBox.Visibility = Visibility.Visible;
                 CommandBox.Header = "Command";
                 CommandBox.PlaceholderText = "wt.exe · cursor · https://…";
-                ArgsBox.Header = "Args (optional, quote values with spaces)";
+                ArgsBox.Header = "Arguments (optional, quote values with spaces)";
                 ArgsBox.PlaceholderText = "\"C:\\My folder\" --flag";
                 ArgsBox.Visibility = Visibility.Visible;
                 CwdBox.Visibility = Visibility.Visible;
