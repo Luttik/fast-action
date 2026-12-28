@@ -1,11 +1,11 @@
 ---
 name: readme-screenshots
-description: Create and maintain Fast Action README overlay screenshots from the HTML mock. Use when the overlay UI, layout, appearance, menu bar, or tile chrome changes, or when README stills look stale.
+description: Create and maintain Fast Actions README overlay screenshots from the HTML mock. Use when the overlay UI, layout, appearance, menu bar, or tile chrome changes, or when README stills look stale.
 ---
 
 # README overlay screenshots
 
-Fast Action is a WinUI 3 Windows overlay. Cloud agents usually cannot run it. README stills are generated from a **faithful HTML mock** so docs stay current without a Windows box.
+Fast Actions is a WinUI 3 Windows overlay. Cloud agents usually cannot run it. README stills are generated from a **faithful HTML mock** so docs stay current without a Windows box.
 
 ## Source of truth
 

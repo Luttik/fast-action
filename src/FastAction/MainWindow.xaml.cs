@@ -46,9 +46,8 @@ public sealed partial class MainWindow : Window
         if (_themeService is not null)
         {
             _themeService.Attach(this);
-            ApplyTrayIconForTheme(_themeService.IsDark);
-            _themeService.DarkModeChanged += (_, isDark) =>
-                DispatcherQueue.TryEnqueue(() => ApplyTrayIconForTheme(isDark));
+            ApplyTrayTheme(_themeService);
+            _themeService.SystemColorsChanged += (_, _) => ApplyTrayTheme(_themeService);
         }
     }
 
@@ -91,17 +90,24 @@ public sealed partial class MainWindow : Window
 
         _trayIcon = new TaskbarIcon
         {
-            ToolTipText = "Fast Action",
+            ToolTipText = "Fast Actions",
             ContextFlyout = flyout,
             MenuActivation = H.NotifyIcon.Core.PopupActivationMode.RightClick,
             NoLeftClickDelay = true,
         };
 
-        ApplyTrayIconForTheme(_themeService?.IsDark ?? false);
+        ApplyTrayIconForTheme(_themeService?.IsTaskbarDark ?? false);
 
         _trayIcon.LeftClickCommand = new SimpleCommand(ShowOverlay);
         _trayIcon.ForceCreate();
         TrayHost.Children.Add(_trayIcon);
+    }
+
+    /// <summary>The icon sits on the taskbar; the menu looks like other apps' menus.</summary>
+    private void ApplyTrayTheme(ThemeService themeService)
+    {
+        ApplyTrayIconForTheme(themeService.IsTaskbarDark);
+        NativeMenuTheme.Apply(themeService.IsDark);
     }
 
     private void ApplyTrayIconForTheme(bool isDark)
@@ -112,7 +118,7 @@ public sealed partial class MainWindow : Window
         }
 
         var brandDir = Path.Combine(AppContext.BaseDirectory, "Assets", "Brand");
-        // Dark Windows theme → light/inverted tray mark; light theme → dark mark.
+        // Dark taskbar → light/inverted tray mark; light taskbar → dark mark.
         var preferredPng = Path.Combine(brandDir, isDark ? "tray-32-light.png" : "tray-32.png");
         var fallbackPng = Path.Combine(brandDir, "tray-32.png");
         var iconPath = Path.Combine(AppContext.BaseDirectory, "Assets", "AppIcon.ico");

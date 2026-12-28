@@ -275,7 +275,7 @@ public sealed partial class OverlayWindow : Window
     {
         ShowOverlay();
         ShowStatus(
-            "Welcome to Fast Action",
+            "Welcome to Fast Actions",
             $"Press {HotkeyChord.Format(_configService.Config.Hotkey)} to open this anywhere. "
             + "Right-click a tile to change it. The app stays in the system tray.",
             InfoBarSeverity.Informational,
@@ -420,7 +420,7 @@ public sealed partial class OverlayWindow : Window
         WindowFrame.Remove(hwnd);
         var windowId = Microsoft.UI.Win32Interop.GetWindowIdFromWindow(hwnd);
         var appWindow = AppWindow.GetFromWindowId(windowId);
-        appWindow.Title = "Fast Action";
+        appWindow.Title = "Fast Actions";
 
         Closed += OnClosed;
     }
@@ -1271,7 +1271,7 @@ public sealed partial class OverlayWindow : Window
         try
         {
             _configService.UpdateHotkey(hotkey);
-            ShowStatus("Saved", $"{HotkeyChord.Format(hotkey)} now opens Fast Action.", InfoBarSeverity.Success);
+            ShowStatus("Saved", $"{HotkeyChord.Format(hotkey)} now opens Fast Actions.", InfoBarSeverity.Success);
         }
         catch (Exception ex)
         {

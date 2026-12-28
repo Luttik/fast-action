@@ -81,8 +81,30 @@ public static class OverlayProbe
         return found;
     }
 
-    // Right-clicks the tray icon and picks the nth item with the keyboard, like a user would.
-    public static void PickTrayItem(int processId, int position)
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern IntPtr SendMessageTimeout(
+        IntPtr hwnd, uint message, IntPtr wParam, string lParam, uint flags, uint timeout, out IntPtr result);
+
+    // What Windows Settings sends after changing between light and dark.
+    public static void AnnounceThemeChange()
+    {
+        IntPtr result;
+        SendMessageTimeout((IntPtr)0xFFFF, 0x1A, IntPtr.Zero, "ImmersiveColorSet", 2, 2000, out result);
+    }
+
+    public static int[] TopLeft(IntPtr hwnd)
+    {
+        Rect rect;
+        GetWindowRect(hwnd, out rect);
+        return new[] { rect.Left, rect.Top, rect.Right - rect.Left, rect.Bottom - rect.Top };
+    }
+
+    public static void CloseMenu(IntPtr menu)
+    {
+        PostMessage(menu, 0x100, (IntPtr)0x1B, IntPtr.Zero);
+        System.Threading.Thread.Sleep(500);
+    }
+
+    public static IntPtr OpenTrayMenu(int processId)
     {
         IntPtr tray = Find(processId, "H.NotifyIcon_", null);
         if (tray == IntPtr.Zero) throw new Exception("No tray icon.");
@@ -94,7 +116,14 @@ public static class OverlayProbe
             menu = Find(processId, null, "#32768");
         }
         if (menu == IntPtr.Zero) throw new Exception("The tray menu did not open.");
-        System.Threading.Thread.Sleep(300);
+        System.Threading.Thread.Sleep(500);
+        return menu;
+    }
+
+    // Right-clicks the tray icon and picks the nth item with the keyboard, like a user would.
+    public static void PickTrayItem(int processId, int position)
+    {
+        IntPtr menu = OpenTrayMenu(processId);
         for (int i = 0; i < position; i++) PostMessage(menu, 0x100, (IntPtr)0x28, IntPtr.Zero);
         PostMessage(menu, 0x100, (IntPtr)0x0D, IntPtr.Zero);
         System.Threading.Thread.Sleep(2000);
@@ -207,6 +236,15 @@ finally {
 # A theme that differs from Windows has to be right from the first frame.
 $config = Join-Path $data "config.yaml"
 Add-Type -AssemblyName System.Drawing
+function Get-Brightness([int] $X, [int] $Y) {
+    $pixel = New-Object System.Drawing.Bitmap 1, 1
+    $graphics = [System.Drawing.Graphics]::FromImage($pixel)
+    $graphics.CopyFromScreen($X, $Y, 0, 0, $pixel.Size)
+    $pixel.GetPixel(0, 0).GetBrightness()
+    $graphics.Dispose()
+    $pixel.Dispose()
+}
+
 foreach ($theme in "dark", "light") {
     (Get-Content $config -Raw) -replace "(?m)^(\s*)theme:.*$", "`$1theme: $theme" | Set-Content $config -Encoding utf8
     $app = Start-Process $Exe -PassThru
@@ -214,18 +252,39 @@ foreach ($theme in "dark", "light") {
         Start-Sleep -Seconds 4
         [OverlayProbe]::PickTrayItem($app.Id, 1)
         $corner = [OverlayProbe]::BottomLeft($app.Id)
-        $pixel = New-Object System.Drawing.Bitmap 1, 1
-        $graphics = [System.Drawing.Graphics]::FromImage($pixel)
-        $graphics.CopyFromScreen($corner[0] + 14, $corner[1] - 8, 0, 0, $pixel.Size)
-        $brightness = $pixel.GetPixel(0, 0).GetBrightness()
-        $graphics.Dispose()
-        $pixel.Dispose()
+        $brightness = Get-Brightness ($corner[0] + 14) ($corner[1] - 8)
         if (($brightness -lt 0.5) -ne ($theme -eq "dark")) { throw "The $theme theme has the wrong background ($brightness)." }
         Write-Output "PASS $theme theme"
     }
     finally {
         if (-not $app.HasExited) { $app.Kill(); $app.WaitForExit() }
     }
+}
+
+# The tray menu follows Windows, also when it changes while the app runs.
+$personalize = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize"
+if (-not (Test-Path $personalize)) { New-Item $personalize -Force | Out-Null }
+$before = (Get-ItemProperty $personalize).AppsUseLightTheme
+$app = Start-Process $Exe -PassThru
+try {
+    Start-Sleep -Seconds 4
+    foreach ($theme in "dark", "light", "dark") {
+        Set-ItemProperty $personalize AppsUseLightTheme ([int]($theme -eq "light")) -Type DWord
+        [OverlayProbe]::AnnounceThemeChange()
+        Start-Sleep -Seconds 2
+        $menu = [OverlayProbe]::OpenTrayMenu($app.Id)
+        $bounds = [OverlayProbe]::TopLeft($menu)
+        $brightness = Get-Brightness ($bounds[0] + 10) ($bounds[1] + 10)
+        [OverlayProbe]::CloseMenu($menu)
+        if (($brightness -lt 0.5) -ne ($theme -eq "dark")) { throw "The tray menu is not $theme ($brightness)." }
+        Write-Output "PASS $theme tray menu"
+    }
+}
+finally {
+    if (-not $app.HasExited) { $app.Kill(); $app.WaitForExit() }
+    if ($null -eq $before) { Remove-ItemProperty $personalize AppsUseLightTheme }
+    else { Set-ItemProperty $personalize AppsUseLightTheme $before -Type DWord }
+    [OverlayProbe]::AnnounceThemeChange()
 }
 
 Invoke-SelfTest "smoke-icons"

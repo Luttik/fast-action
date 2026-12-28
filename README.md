@@ -1,4 +1,4 @@
-# Fast Action
+# Fast Actions
 
 [![CI](https://github.com/Luttik/fast-action/actions/workflows/ci.yml/badge.svg)](https://github.com/Luttik/fast-action/actions/workflows/ci.yml)
 [![Release](https://github.com/Luttik/fast-action/actions/workflows/release.yml/badge.svg)](https://github.com/Luttik/fast-action/actions/workflows/release.yml)
@@ -6,7 +6,7 @@
 A PowerToys-inspired Windows keyboard overlay. Press a global hotkey to open a QWERTY-aligned action grid. Keys and clicks run shell commands or open nested grids.
 
 <p align="center">
-  <img src="docs/screenshots/overlay-4x4.png" alt="Fast Action overlay, 4×4 grid" width="420" />
+  <img src="docs/screenshots/overlay-4x4.png" alt="Fast Actions overlay, 4×4 grid" width="420" />
 </p>
 
 <p align="center">
@@ -61,7 +61,7 @@ The app starts in the system tray. Starting it a second time just opens the over
 
 ## Tray menu
 
-Left-click the tray icon to open the overlay. Right-click it for the menu:
+Left-click the tray icon to open the overlay. Right-click it for the menu. Both the icon and the menu follow the light or dark mode of Windows.
 
 - **Open overlay** — show the root grid
 - **Settings** — show the overlay with the layout/appearance pane open
