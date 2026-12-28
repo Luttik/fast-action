@@ -42,6 +42,47 @@ function Save-Screenshot([string] $Path) {
     $bitmap.Dispose()
 }
 
+Add-Type -TypeDefinition @"
+using System;
+using System.Runtime.InteropServices;
+using System.Text;
+
+public static class OverlayProbe
+{
+    private delegate bool EnumProc(IntPtr hwnd, IntPtr param);
+    [StructLayout(LayoutKind.Sequential)] public struct Rect { public int Left, Top, Right, Bottom; }
+    [DllImport("user32.dll")] private static extern bool EnumWindows(EnumProc callback, IntPtr param);
+    [DllImport("user32.dll")] private static extern uint GetWindowThreadProcessId(IntPtr hwnd, out uint processId);
+    [DllImport("user32.dll")] private static extern bool IsWindowVisible(IntPtr hwnd);
+    [DllImport("user32.dll")] private static extern bool GetWindowRect(IntPtr hwnd, out Rect rect);
+    [DllImport("user32.dll")] private static extern bool GetClientRect(IntPtr hwnd, out Rect rect);
+    [DllImport("user32.dll")] private static extern int GetWindowLong(IntPtr hwnd, int index);
+
+    // Largest visible window of the process: "frameWidth frameHeight style exStyle", or null.
+    public static string Describe(int processId)
+    {
+        string result = null;
+        int largest = 10000;
+        EnumWindows((hwnd, param) =>
+        {
+            uint owner;
+            GetWindowThreadProcessId(hwnd, out owner);
+            Rect window, client;
+            if (owner != processId || !IsWindowVisible(hwnd)) return true;
+            GetWindowRect(hwnd, out window);
+            GetClientRect(hwnd, out client);
+            int width = window.Right - window.Left, height = window.Bottom - window.Top;
+            if (width * height <= largest) return true;
+            largest = width * height;
+            result = String.Format("{0} {1} 0x{2:X8} 0x{3:X8}", width - client.Right, height - client.Bottom,
+                GetWindowLong(hwnd, -16), GetWindowLong(hwnd, -20));
+            return true;
+        }, IntPtr.Zero);
+        return result;
+    }
+}
+"@
+
 # First launch on a clean machine, then a second launch while it runs.
 $first = Start-Process $Exe -PassThru
 try {
@@ -59,6 +100,12 @@ try {
 
     Start-Sleep -Seconds 2
     if ($ScreenshotPath) { Save-Screenshot $ScreenshotPath }
+
+    # Any difference between the window and its content is a frame drawn by Windows.
+    $frame = [OverlayProbe]::Describe($first.Id)
+    if (-not $frame) { throw "The overlay is not visible." }
+    if (-not $frame.StartsWith("0 0 ")) { throw "Windows draws a frame around the overlay (width height style exstyle): $frame" }
+    Write-Output "PASS no window frame"
 }
 finally {
     if (-not $first.HasExited) { $first.Kill(); $first.WaitForExit() }
