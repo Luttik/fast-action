@@ -171,6 +171,11 @@ try {
     if ($settingsHeight -le $gridHeight) { throw "Tray > Settings did nothing ($gridHeight -> $settingsHeight)." }
     Write-Output "PASS tray: Settings"
 
+    if ((Get-Content (Join-Path $data "config.yaml") -Raw) -notmatch "(?m)^\s*opacity: 80") {
+        throw "Opening the app changed the opacity setting."
+    }
+    Write-Output "PASS settings unchanged by opening them"
+
     [OverlayProbe]::PickTrayItem($first.Id, 5)
     $run = Get-ItemProperty "HKCU:\Software\Microsoft\Windows\CurrentVersion\Run"
     if ($run.PSObject.Properties.Name -contains "FastAction") { throw "Tray > Start with Windows did nothing." }

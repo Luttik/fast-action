@@ -256,12 +256,17 @@
             </Grid>
         </ScrollViewer>
 
-        <InfoBar
-            x:Name="StatusBar"
+        <!-- InfoBar colours are see-through; the backing keeps the text readable over the tiles. -->
+        <Border
             Grid.Row="1"
             Margin="12,0,12,12"
             VerticalAlignment="Bottom"
-            IsClosable="True"
-            IsOpen="False" />
+            Background="{ThemeResource SolidBackgroundFillColorQuarternaryBrush}"
+            CornerRadius="4">
+            <InfoBar
+                x:Name="StatusBar"
+                IsClosable="True"
+                IsOpen="False" />
+        </Border>
     </Grid>
 </Window>
