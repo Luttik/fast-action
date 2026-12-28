@@ -1,28 +1,43 @@
 using Microsoft.Win32;
+using Windows.ApplicationModel;
 
 namespace FastAction.Services;
 
 /// <summary>
-/// Registers/unregisters the app to launch at Windows sign-in via the
-/// per-user Run key. Value name must match installer/FastAction.iss.
-/// The app is unpackaged, so this (rather than the MSIX StartupTask API)
-/// is the mechanism available to it after install.
+/// Launch at sign-in. The installer build uses the per-user Run key (value name must match
+/// installer/FastAction.iss). MSIX keeps registry writes private to the app, so the Store
+/// build uses the StartupTask declared in Package.appxmanifest.
 /// </summary>
-public sealed class StartupService
+public static class StartupService
 {
     private const string RunKeyPath = @"Software\Microsoft\Windows\CurrentVersion\Run";
     private const string ValueName = "FastAction";
+    private const string StartupTaskId = "FastActionStartup";
 
-    public static bool IsEnabled()
+    /// <summary>Idempotently applies the setting.</summary>
+    /// <returns>The state Windows ended up in, which the user or a policy can override.</returns>
+    public static async Task<bool> SetEnabledAsync(bool enabled)
     {
-        using var key = Registry.CurrentUser.OpenSubKey(RunKeyPath, writable: false);
-        var value = key?.GetValue(ValueName) as string;
-        return value is not null
-            && string.Equals(value.Trim('"'), GetExecutablePath(), StringComparison.OrdinalIgnoreCase);
+        if (!AppPaths.IsPackaged)
+        {
+            SetRunKey(enabled);
+            return enabled;
+        }
+
+        var task = await StartupTask.GetAsync(StartupTaskId);
+        if (enabled && task.State == StartupTaskState.Disabled)
+        {
+            await task.RequestEnableAsync();
+        }
+        else if (!enabled && task.State == StartupTaskState.Enabled)
+        {
+            task.Disable();
+        }
+
+        return task.State is StartupTaskState.Enabled or StartupTaskState.EnabledByPolicy;
     }
 
-    /// <summary>Idempotently syncs the Run key with the desired state and the current executable path.</summary>
-    public static void SetEnabled(bool enabled)
+    private static void SetRunKey(bool enabled)
     {
         using var key = Registry.CurrentUser.CreateSubKey(RunKeyPath, writable: true)
             ?? throw new InvalidOperationException("Could not open the startup registry key.");

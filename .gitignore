@@ -22,6 +22,8 @@
 *.msix
 *.msixbundle
 *.appxupload
+*.msixupload
+AppPackages/
 
 TestResults/
 *.nupkg

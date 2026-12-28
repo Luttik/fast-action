@@ -15,6 +15,7 @@
     <Compile Include="..\FastAction\Models\HotkeyChord.cs" Link="HotkeyChord.cs" />
     <Compile Include="..\FastAction\Services\CommandLineArgs.cs" Link="CommandLineArgs.cs" />
     <Compile Include="..\FastAction\Services\ConfigErrorEventArgs.cs" Link="ConfigErrorEventArgs.cs" />
+    <Compile Include="..\FastAction\Services\ConfigMigration.cs" Link="ConfigMigration.cs" />
     <Compile Include="..\FastAction\Services\ConfigService.cs" Link="ConfigService.cs" />
     <Content Include="..\FastAction\Assets\config.example.yaml" Link="Assets\config.example.yaml" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="..\FastAction\Assets\Icons\lucide\*.svg" LinkBase="Assets\Icons\lucide" CopyToOutputDirectory="PreserveNewest" />
