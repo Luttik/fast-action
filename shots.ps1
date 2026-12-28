@@ -1,7 +1,9 @@
 $ErrorActionPreference = "Continue"
 $src = Get-Content scripts/smoke_test.ps1 -Raw
 $code = [regex]::Match($src, '(?s)@"\r?\n(.*?)\r?\n"@').Groups[1].Value
+$code = $code.Replace("private static extern bool SetCursorPos","public static extern bool SetCursorPos")
 Add-Type -TypeDefinition $code
+Add-Type -Name Mouse -Namespace N -MemberDefinition '[DllImport("user32.dll")] public static extern void mouse_event(uint f, uint x, uint y, uint d, IntPtr e);'
 Add-Type -AssemblyName System.Windows.Forms, System.Drawing
 $exe = (Get-ChildItem src/FastAction/bin -Recurse -Filter FastAction.exe | Select-Object -First 1).FullName
 $config = Join-Path $env:LOCALAPPDATA "FastAction\config.yaml"
@@ -28,14 +30,19 @@ $w = Start-App; $w.Kill(); $w.WaitForExit()
 foreach ($t in "light","dark") {
   (Get-Content $config -Raw) -replace "(?m)^(\s*)theme:.*$", "`$1theme: $t" | Set-Content $config -Encoding utf8
   $p = Start-App
-  [OverlayProbe]::PickTrayItem($p.Id, 1); Shot $p "$t-grid"
-  [OverlayProbe]::PickTrayItem($p.Id, 2); Shot $p "$t-settings"
+  [OverlayProbe]::PickTrayItem($p.Id, 1)
   $b = [OverlayProbe]::Bounds($p.Id)
-  # Theme dropdown open, then click elsewhere
-  [OverlayProbe]::Click($b[0]+94, $b[1]+365); Shot $p "$t-dropdown"
-  [OverlayProbe]::Click(5,5); [OverlayProbe]::Click(5,5)
-  Write-Output "INFO after dropdown+away: [$([OverlayProbe]::Describe($p.Id))]"
-  [OverlayProbe]::PickTrayItem($p.Id, 1); Shot $p "$t-reopened"
+  [OverlayProbe]::Drag($b[0]+40, $b[1]+18, $b[0]-160, $b[1]-262); Shot $p "$t-grid"
+  [OverlayProbe]::Press(0xBF, $true); Shot $p "$t-settings"
+  $b = [OverlayProbe]::Bounds($p.Id)
+  [OverlayProbe]::Click($b[0]+[int]($b[2]/2)-130, $b[1]+$b[3]-160); Shot $p "$t-settings-editor"
+  [OverlayProbe]::Press(0x1B, $false); [OverlayProbe]::Press(0xBF, $false)
+  $b = [OverlayProbe]::Bounds($p.Id)
+  # right-click second row, first tile
+  [OverlayProbe]::SetCursorPos($b[0]+60, $b[1]+190); Start-Sleep 1
+  [N.Mouse]::mouse_event(8,0,0,0,[IntPtr]::Zero); [N.Mouse]::mouse_event(16,0,0,0,[IntPtr]::Zero); Start-Sleep 2
+  Shot $p "$t-editor"
   $p.Kill(); $p.WaitForExit()
 }
+$log = Join-Path $env:LOCALAPPDATA "FastAction\crash.log"; if (Test-Path $log) { Write-Output "INFO CRASH"; Get-Content $log | Select-Object -First 20 | ForEach-Object { "INFO $_" } }
 exit 0
