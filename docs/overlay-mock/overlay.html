@@ -11,8 +11,8 @@
       --text: #ffffff;
       --muted: rgba(255,255,255,.72);
       --faint: rgba(255,255,255,.42);
-      --tile-bg: transparent;
-      --tile-border: transparent;
+      --tile-bg: rgba(255,255,255,.04);
+      --tile-border: rgba(255,255,255,.04);
       --accent: #60cdff;
       --accent-fg: #001a2e;
       --card: rgba(32,32,32,.72);
@@ -214,6 +214,91 @@
       border-radius: 8px;
       background: var(--accent);
     }
+    .columns { display: flex; align-items: flex-start; }
+    .editor {
+      width: 360px;
+      margin: 8px 0 8px;
+      padding: 0 20px;
+      border-left: 1px solid var(--stroke);
+      text-align: left;
+    }
+    .tile.editing { border: 2px solid var(--accent); }
+    [hidden] { display: none !important; }
+    .editor .titlebar {
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      margin-bottom: 16px;
+    }
+    .editor .preview {
+      width: 64px;
+      height: 64px;
+      border-radius: 12px;
+      border: 1px solid var(--stroke);
+      background: rgba(255,255,255,.06);
+      display: grid;
+      place-items: center;
+    }
+    .editor .preview svg {
+      width: 40px;
+      height: 40px;
+      stroke: #FF8C42;
+      fill: none;
+      stroke-width: 2;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+    .editor .title { font-size: 20px; font-weight: 600; }
+    .editor .key, .status { font-size: 12px; color: var(--muted); }
+    .editor .status { color: var(--faint); margin-top: 2px; }
+    .editor .field { margin-bottom: 12px; }
+    .editor .field label {
+      display: block;
+      font-size: 12px;
+      font-weight: 600;
+      margin-bottom: 4px;
+    }
+    .editor .hint { font-size: 11px; color: var(--muted); margin: 0 0 6px; font-weight: 400; }
+    .editor input, .editor select {
+      width: 100%;
+      height: 32px;
+      border-radius: 4px;
+      border: 1px solid rgba(255,255,255,.18);
+      background: rgba(0,0,0,.28);
+      color: var(--text);
+      padding: 0 8px;
+      font: 13px "Segoe UI", system-ui, sans-serif;
+    }
+    .editor .swatches { display: flex; gap: 6px; flex-wrap: wrap; }
+    .editor .swatch {
+      width: 24px;
+      height: 24px;
+      border-radius: 12px;
+      border: 1px solid rgba(255,255,255,.25);
+    }
+    .editor .swatch.selected { outline: 2px solid var(--accent); outline-offset: 1px; }
+    .editor .selected-name { font-size: 11px; color: var(--muted); margin-top: 6px; }
+    .editor .actions {
+      display: grid;
+      grid-template-columns: 1fr auto auto;
+      gap: 8px;
+      margin-top: 16px;
+    }
+    .editor button {
+      height: 32px;
+      border-radius: 4px;
+      border: 1px solid rgba(255,255,255,.18);
+      background: rgba(255,255,255,.08);
+      color: var(--text);
+      padding: 0 14px;
+      font: 600 13px "Segoe UI", system-ui, sans-serif;
+    }
+    .editor button.accent {
+      background: var(--accent);
+      color: var(--accent-fg);
+      border-color: transparent;
+    }
+    .editor button.ghost { justify-self: start; }
   </style>
 </head>
 <body>
@@ -229,6 +314,8 @@
       </div>
     </div>
 
+    <div class="columns">
+    <div>
     <div class="settings" id="settings" hidden>
       <div class="shortcut"><span class="caption">Open shortcut</span><span class="shortcut-btn">Win + Shift + Space</span></div>
       <div class="settings-top part">
@@ -257,6 +344,58 @@
     </div>
 
     <div class="grid" id="grid"></div>
+    </div>
+    <div class="editor" id="editor" hidden>
+    <div class="titlebar">
+      <div class="preview" aria-hidden="true">
+        <svg viewBox="0 0 24 24">
+          <path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.1-3.1a6 6 0 0 1-8.26 7.06l-7.91 7.91a1 1 0 0 1-3-3l7.91-7.91A6 6 0 0 1 17.8 4.2z"/>
+        </svg>
+      </div>
+      <div>
+        <div class="title">Edit action</div>
+        <div class="key">Key W</div>
+        <div class="status">Preview · lucide</div>
+      </div>
+    </div>
+
+    <div class="field">
+      <label>Name</label>
+      <input value="Dev tools" readonly>
+    </div>
+    <div class="field">
+      <label>Icon from</label>
+      <select disabled>
+        <option selected>Built-in icon</option>
+      </select>
+    </div>
+    <div class="field">
+      <label>Lucide icon name</label>
+      <input value="wrench" readonly>
+    </div>
+    <div class="field">
+      <label>Icon color</label>
+      <div class="swatches" id="swatches"></div>
+      <div class="selected-name">Orange</div>
+    </div>
+    <div class="field">
+      <label>What it does</label>
+      <select disabled>
+        <option selected>Open another grid</option>
+      </select>
+    </div>
+    <div class="field">
+      <label>Grid id</label>
+      <input value="devtools" readonly>
+    </div>
+
+    <div class="actions">
+      <button class="ghost">Clear</button>
+      <button>Cancel</button>
+      <button class="accent">Save</button>
+    </div>
+  </div>
+    </div>
   </div>
   <script>
     const ITEMS = {
@@ -349,6 +488,32 @@
     document.getElementById("rowsBox").value = String(rows);
 
     if (view === "settings") document.getElementById("settings").hidden = false;
+    if (view === "edit") {
+      document.getElementById("editor").hidden = false;
+      for (const tile of grid.querySelectorAll(".tile")) {
+        if (tile.querySelector(".key").textContent === "W") tile.classList.add("editing");
+      }
+    }
+    const palette = [
+      ["auto", "#F2F2F2"],
+      ["white", "#F5F5F5"],
+      ["slate", "#9AA4B2"],
+      ["blue", "#60CDFF"],
+      ["green", "#6CCB5F"],
+      ["amber", "#F8D347"],
+      ["orange", "#FF8C42"],
+      ["pink", "#FF7AA2"],
+      ["purple", "#B4A0FF"],
+      ["red", "#FF6B6B"],
+    ];
+    const host = document.getElementById("swatches");
+    for (const [id, hex] of palette) {
+      const d = document.createElement("div");
+      d.className = "swatch" + (id === "orange" ? " selected" : "");
+      d.style.background = hex;
+      d.title = id;
+      host.appendChild(d);
+    }
   </script>
 </body>
 </html>

@@ -30,13 +30,17 @@ public sealed partial class OverlayWindow : Window
     private SystemBackdropConfiguration? _configurationSource;
     private bool _isVisible;
     private bool _isDragging;
-    private bool _isEditing;
+    private TileEditPanel? _editor;
     private bool _awaitingActivation;
     private bool _waitForModifierRelease;
     private int _bindGeneration;
     private DateTime _shownAtUtc;
     private PointInt32 _dragStartCursor;
     private PointInt32 _dragStartWindow;
+    // Where the grid is, in pixels. Opening settings or the editor doesn't change these.
+    private int _gridCenterX;
+    private int _top;
+    private int _mainWidth;
     private DispatcherTimer? _statusTimer;
     private DispatcherTimer? _opacitySaveTimer;
     // On until the first sync: loading the XAML already raises ValueChanged, which saved 20% opacity.
@@ -86,15 +90,15 @@ public sealed partial class OverlayWindow : Window
         };
         // Catch keys even after a tile button marks KeyDown handled.
         RootGrid.AddHandler(UIElement.KeyDownEvent, new KeyEventHandler(RootGrid_KeyDown), true);
+        RootGrid.CharacterReceived += RootGrid_CharacterReceived;
         RootGrid.PointerPressed += RootGrid_PointerPressed;
         RootGrid.PointerMoved += RootGrid_PointerMoved;
         RootGrid.PointerReleased += RootGrid_PointerReleased;
         RootGrid.PointerCaptureLost += RootGrid_PointerCaptureLost;
         Activated += OnWindowActivated;
-        // The editor watches its own focus and reports back.
         _focusWatcher = new FocusWatcher(
             this,
-            isBusy: () => _isDragging || _isEditing || _awaitingActivation
+            isBusy: () => _isDragging || _awaitingActivation || _editor is { IsBrowsing: true }
                 || DateTime.UtcNow - _shownAtUtc < TimeSpan.FromMilliseconds(300),
             left: otherApp =>
             {
@@ -165,6 +169,13 @@ public sealed partial class OverlayWindow : Window
     {
         _isDragging = false;
         _shownAtUtc = DateTime.UtcNow;
+        var position = AppWindow.Position;
+        if (position.X != _dragStartWindow.X || position.Y != _dragStartWindow.Y)
+        {
+            _gridCenterX = position.X + (_mainWidth / 2);
+            _top = position.Y;
+        }
+
         try
         {
             RootGrid.ReleasePointerCapture(pointer);
@@ -219,6 +230,7 @@ public sealed partial class OverlayWindow : Window
 
     public void ShowOverlay()
     {
+        CloseEditor();
         _gridStack.Clear();
         var root = _configService.GetRootGrid();
         if (root is null)
@@ -236,7 +248,7 @@ public sealed partial class OverlayWindow : Window
         ClearStatus();
         SyncSettingsPane();
 
-        PositionOnCursorMonitor();
+        CenterOnCursorMonitor();
         _shownAtUtc = DateTime.UtcNow;
         _awaitingActivation = true;
         // Opening chord is Win+Shift+Space; ignore tile keys until those modifiers are up.
@@ -249,7 +261,7 @@ public sealed partial class OverlayWindow : Window
         AppWindow.Show();
         _isVisible = true;
         // Hidden windows often report stale DPI; correct size after show on the target monitor.
-        PositionOnCursorMonitor();
+        CenterOnCursorMonitor();
         ForceForeground();
         TryFocusOverlay();
 
@@ -261,7 +273,7 @@ public sealed partial class OverlayWindow : Window
                 return;
             }
 
-            PositionOnCursorMonitor();
+            CenterOnCursorMonitor();
             ForceForeground();
             TryFocusOverlay();
         });
@@ -290,6 +302,7 @@ public sealed partial class OverlayWindow : Window
         ClearStatus();
         AppWindow.Hide();
         _isVisible = false;
+        CloseEditor();
         _awaitingActivation = false;
         _waitForModifierRelease = false;
         _gridStack.Clear();
@@ -340,7 +353,8 @@ public sealed partial class OverlayWindow : Window
 
     private void TryFocusOverlay()
     {
-        if (!_isVisible)
+        // Keep the focus in the editor while it's open.
+        if (!_isVisible || _editor is not null)
         {
             return;
         }
@@ -500,7 +514,7 @@ public sealed partial class OverlayWindow : Window
         {
             if (_isVisible)
             {
-                PositionOnCursorMonitor();
+                CenterOnCursorMonitor();
             }
         });
     }
@@ -511,74 +525,100 @@ public sealed partial class OverlayWindow : Window
     private const int GridPadBottom = OverlayMetrics.GridPadBottom;
     private const int OriginKeySize = 26;
 
-    private void PositionOnCursorMonitor()
+    /// <summary>Center the grid on the monitor with the cursor. Later size changes stay in place.</summary>
+    private void CenterOnCursorMonitor()
     {
         var cursor = GetCursorPoint();
-        var displayArea = DisplayArea.Primary;
-        try
-        {
-            displayArea = DisplayArea.GetFromPoint(cursor, DisplayAreaFallback.Primary);
-        }
-        catch
-        {
-            // Fall back to primary.
-        }
-
-        var layout = _configService.GetLayout();
-        var appearance = _configService.Config.Appearance ?? new AppearanceConfig();
-        var tileSize = AppearanceConfig.NormalizeTileSize(appearance.TileSize);
-        var cols = Math.Max(1, layout.ColumnCount);
-        var rows = Math.Max(1, layout.RowCount);
-        var tilesHeight = OverlayMetrics.TilesHeight(rows, tileSize);
-        var menuHeight = MenuRow.ActualHeight > 1 ? MenuRow.ActualHeight : 40;
-        const double menuWidth = 8 + 32 + 4 + 32 + 8;
-        var settingsHeight = 0.0;
-        var settingsWidth = 0.0;
-        if (_settingsOpen)
-        {
-            settingsHeight = MeasureNaturalSize(SettingsPane).Height;
-            if (settingsHeight <= 1)
-            {
-                settingsHeight = 280;
-            }
-
-            settingsHeight += 8;
-            settingsWidth = MeasureNaturalSize(SettingsPane).Width + 24;
-            if (settingsWidth <= 25)
-            {
-                settingsWidth = 420;
-            }
-        }
-
-        var widthDip = OverlayMetrics.WindowWidth(cols, tileSize, (int)Math.Ceiling(menuWidth), (int)Math.Ceiling(settingsWidth));
-        var heightDip = menuHeight + settingsHeight + GridPadTop + tilesHeight + GridPadBottom;
-
-        // Size for the monitor under the cursor — not the (often stale) HWND/XamlRoot DPI
-        // after dock/undock or while the overlay is still hidden.
+        var work = GetWorkArea(cursor);
         var scale = GetScaleForPoint(cursor);
-        var width = (int)Math.Ceiling(widthDip * scale);
-        var height = (int)Math.Ceiling(heightDip * scale);
+        _gridCenterX = work.X + (work.Width / 2);
+        _top = work.Y + ((work.Height - (int)Math.Ceiling(MeasureMain(withSettings: false).Height * scale)) / 2);
+        PlaceWindow();
+    }
 
-        var work = displayArea.WorkArea;
+    /// <summary>Fit the window to its content without moving the grid.</summary>
+    private void PlaceWindow()
+    {
+        var anchor = new PointInt32(_gridCenterX, _top);
+        var work = GetWorkArea(anchor);
         if (work.Width <= 0 || work.Height <= 0)
         {
             return;
         }
 
+        var main = MeasureMain(_settingsOpen);
+        var width = main.Width;
+        var height = main.Height;
+        if (_editor is not null)
+        {
+            var editor = MeasureNaturalSize(_editor);
+            width += editor.Width;
+            height = Math.Max(height, MenuHeight + editor.Height);
+        }
+
+        // Size for the monitor the window goes to — not the (often stale) HWND/XamlRoot DPI
+        // after dock/undock or while the overlay is still hidden.
+        var scale = GetScaleForPoint(anchor);
+        _mainWidth = (int)Math.Ceiling(main.Width * scale);
+
         // Clamp so a bad DPI reading cannot create a tiny or huge window.
         // Keep the floor low so a 2–3 column grid can still hug the tiles.
-        width = Math.Clamp(width, 80, work.Width);
-        height = Math.Clamp(height, 120, work.Height);
+        var pixelWidth = Math.Clamp((int)Math.Ceiling(width * scale), 80, work.Width);
+        var pixelHeight = Math.Clamp((int)Math.Ceiling(height * scale), 120, work.Height);
+        var (x, y) = OverlayMetrics.Place(
+            _gridCenterX,
+            _top,
+            _mainWidth,
+            pixelWidth,
+            pixelHeight,
+            (work.X, work.Y, work.Width, work.Height));
+        AppWindow.MoveAndResize(new RectInt32(x, y, pixelWidth, pixelHeight));
+    }
 
-        var x = work.X + (work.Width - width) / 2;
-        var y = work.Y + (work.Height - height) / 2;
-        AppWindow.MoveAndResize(new RectInt32(x, y, width, height));
+    private double MenuHeight => MenuRow.ActualHeight > 1 ? MenuRow.ActualHeight : 40;
+
+    /// <summary>Everything except the editor, in DIPs.</summary>
+    private Size MeasureMain(bool withSettings)
+    {
+        var layout = _configService.GetLayout();
+        var appearance = _configService.Config.Appearance ?? new AppearanceConfig();
+        var tileSize = AppearanceConfig.NormalizeTileSize(appearance.TileSize);
+        var tilesHeight = OverlayMetrics.TilesHeight(Math.Max(1, layout.RowCount), tileSize);
+        const int menuWidth = 8 + 32 + 4 + 32 + 8;
+        var settingsHeight = 0.0;
+        var settingsWidth = 0.0;
+        if (withSettings)
+        {
+            // The measured size includes the margins, except below the card.
+            var settings = MeasureNaturalSize(SettingsPane);
+            settingsHeight = (settings.Height <= 1 ? 280 : settings.Height) + 8;
+            settingsWidth = settings.Width <= 1 ? 420 : settings.Width + 24;
+        }
+
+        var width = OverlayMetrics.WindowWidth(
+            Math.Max(1, layout.ColumnCount), tileSize, menuWidth, (int)Math.Ceiling(settingsWidth));
+        return new Size(width, MenuHeight + settingsHeight + GridPadTop + tilesHeight + GridPadBottom);
+    }
+
+    private static RectInt32 GetWorkArea(PointInt32 point)
+    {
+        try
+        {
+            return DisplayArea.GetFromPoint(point, DisplayAreaFallback.Nearest).WorkArea;
+        }
+        catch
+        {
+            return DisplayArea.Primary.WorkArea;
+        }
     }
 
     private static Size MeasureNaturalSize(FrameworkElement element)
     {
         element.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
-        return element.DesiredSize;
+        var size = element.DesiredSize;
+        // Let the next layout pass measure it again with the space it really gets.
+        element.InvalidateMeasure();
+        return size;
     }
 
     private static double GetScaleForPoint(PointInt32 point)
@@ -652,7 +692,7 @@ public sealed partial class OverlayWindow : Window
         }
 
         BuildRows(rows);
-        PositionOnCursorMonitor();
+        PlaceWindow();
     }
 
     private void BuildRows(IReadOnlyList<GridRowViewModel> rows)
@@ -675,6 +715,8 @@ public sealed partial class OverlayWindow : Window
 
             RowsHost.Children.Add(rowPanel);
         }
+
+        MarkEditedTile();
     }
 
     private Grid CreateTileButton(ActionTileViewModel tile)
@@ -728,9 +770,7 @@ public sealed partial class OverlayWindow : Window
             Tag = tile,
             IsEnabled = true,
             Opacity = tile.IsEmpty ? 0.35 : 1,
-            Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent),
-            BorderBrush = null,
-            BorderThickness = new Thickness(0),
+            BorderThickness = new Thickness(1),
             CornerRadius = new CornerRadius(corner),
             Content = content,
         };
@@ -773,12 +813,12 @@ public sealed partial class OverlayWindow : Window
         }
     }
 
-    /// <summary>With settings open, tiles are there to be changed, not run.</summary>
+    /// <summary>With settings or the editor open, tiles are there to be changed, not run.</summary>
     private void ActivateOrEditTile(ActionTileViewModel tile)
     {
-        if (_settingsOpen)
+        if (_settingsOpen || _editor is not null)
         {
-            _ = EditTileAsync(tile);
+            OpenEditor(tile.Key, tile.Item);
         }
         else
         {
@@ -803,36 +843,60 @@ public sealed partial class OverlayWindow : Window
             return;
         }
 
-        _ = EditTileAsync(tile);
+        OpenEditor(tile.Key, tile.Item);
     }
 
-    private async Task EditTileAsync(ActionTileViewModel tile)
+    /// <summary>Edit a tile in the panel next to the grid. Replaces an editor that is already open.</summary>
+    private void OpenEditor(string key, ActionItemConfig? existing)
     {
-        if (_isEditing || _gridStack.Count == 0)
+        if (_gridStack.Count == 0)
         {
             return;
         }
 
         StopOpenHotkeyCapture();
-        var leftForOtherApp = false;
+        ClearStatus();
+        _editor?.Close();
+
         var gridId = _gridStack.Peek();
-        var key = tile.Key;
-        var existing = tile.Item;
-        _isEditing = true;
-        _shownAtUtc = DateTime.UtcNow;
+        ErrorLog.Write($"edit-open key={key} grid={gridId}");
+        _editor = new TileEditPanel(_iconResolver, IsDarkTheme(), key, existing, AppWindow);
+        _editor.Finished += (result, item) => _ = FinishEditAsync(gridId, key, result, item);
+        _editor.FieldsChanged += PlaceWindow;
+        EditorHost.Child = _editor;
+        EditorHost.Visibility = Visibility.Visible;
+        MarkEditedTile();
+        PlaceWindow();
+        // The fields only accept focus once they are laid out.
+        DispatcherQueue.TryEnqueue(() => _editor?.FocusFirstField());
+    }
+
+    private void CloseEditor()
+    {
+        if (_editor is null)
+        {
+            return;
+        }
+
+        _editor.Close();
+        _editor = null;
+        EditorHost.Child = null;
+        EditorHost.Visibility = Visibility.Collapsed;
+        MarkEditedTile();
+        if (_isVisible)
+        {
+            PlaceWindow();
+            TryFocusOverlay();
+        }
+    }
+
+    private async Task FinishEditAsync(
+        string gridId, string key, TileEditPanel.EditResult result, ActionItemConfig? item)
+    {
         try
         {
-            ErrorLog.Write($"edit-open key={key} grid={gridId}");
-            var near = AppWindow.Position;
-            var (result, item) = await TileEditWindow.ShowAsync(
-                _iconResolver,
-                IsDarkTheme(),
-                key,
-                existing,
-                near);
             ErrorLog.Write($"edit-closed result={result} itemNull={item is null}");
-            leftForOtherApp = result == TileEditWindow.EditResult.LeftForOtherApp;
-
+            CloseEditor();
             await ApplyEditResultAsync(gridId, key, result, item);
         }
         catch (Exception ex)
@@ -840,25 +904,24 @@ public sealed partial class OverlayWindow : Window
             ErrorLog.Write("edit-failed", ex);
             ShowStatus("Couldn’t save", ex.Message, InfoBarSeverity.Error);
         }
-        finally
+    }
+
+    /// <summary>Outline the tile that the editor is about.</summary>
+    private void MarkEditedTile()
+    {
+        foreach (var button in RowsHost.Children.OfType<StackPanel>()
+            .SelectMany(row => row.Children.OfType<Grid>())
+            .SelectMany(wrapper => wrapper.Children.OfType<Button>()))
         {
-            _isEditing = false;
-            _shownAtUtc = DateTime.UtcNow;
-            try
+            if (_editor is not null && button.Tag is ActionTileViewModel tile && tile.Key == _editor.Key)
             {
-                if (leftForOtherApp)
-                {
-                    HideOverlay();
-                }
-                else if (_isVisible)
-                {
-                    ForceForeground();
-                    TryFocusOverlay();
-                }
+                button.BorderBrush = (Brush)Application.Current.Resources["AccentFillColorDefaultBrush"];
+                button.BorderThickness = new Thickness(2);
             }
-            catch (Exception ex)
+            else
             {
-                ErrorLog.Write("edit-finally-focus", ex);
+                button.ClearValue(Control.BorderBrushProperty);
+                button.BorderThickness = new Thickness(1);
             }
         }
     }
@@ -866,7 +929,7 @@ public sealed partial class OverlayWindow : Window
     private async Task ApplyEditResultAsync(
         string gridId,
         string key,
-        TileEditWindow.EditResult result,
+        TileEditPanel.EditResult result,
         ActionItemConfig? item)
     {
         if (!DispatcherQueue.HasThreadAccess)
@@ -882,7 +945,7 @@ public sealed partial class OverlayWindow : Window
 
         switch (result)
         {
-            case TileEditWindow.EditResult.Saved when item is not null:
+            case TileEditPanel.EditResult.Saved when item is not null:
                 ErrorLog.Write("edit-upsert-begin");
                 _configService.UpsertItem(gridId, item);
                 ErrorLog.Write("edit-upsert-done");
@@ -892,7 +955,7 @@ public sealed partial class OverlayWindow : Window
                 ErrorLog.Write("edit-refresh-done");
                 ShowStatus("Saved", $"Updated key {key}.", InfoBarSeverity.Success);
                 break;
-            case TileEditWindow.EditResult.Cleared:
+            case TileEditPanel.EditResult.Cleared:
                 ErrorLog.Write("edit-clear-begin");
                 _configService.ClearItem(gridId, key);
                 _iconResolver.ClearCache();
@@ -963,39 +1026,12 @@ public sealed partial class OverlayWindow : Window
             .FirstOrDefault(i => string.Equals(i.Key, key, StringComparison.OrdinalIgnoreCase));
 
         ErrorLog.Write("smoke-open-editor");
-        var editTask = TileEditWindow.ShowAsync(
-            _iconResolver,
-            IsDarkTheme(),
-            key,
-            existing,
-            AppWindow.Position,
-            onReady: window =>
-            {
-                async Task CommitAsync()
-                {
-                    try
-                    {
-                        await Task.Delay(200);
-                        ErrorLog.Write("smoke-commit-save");
-                        window.CommitSaveForTest();
-                    }
-                    catch (Exception ex)
-                    {
-                        ErrorLog.Write("smoke-commit-failed", ex);
-                    }
-                }
-
-                _ = DispatcherQueue.TryEnqueue(() => _ = CommitAsync());
-            });
-
-        var (result, item) = await editTask;
-        ErrorLog.Write($"smoke-editor-done result={result}");
-        if (result != TileEditWindow.EditResult.Saved)
-        {
-            throw new InvalidOperationException($"Expected the editor to save, got {result}.");
-        }
-
-        await ApplyEditResultAsync(gridId, key, result, item);
+        OpenEditor(key, existing);
+        await Task.Delay(300);
+        var item = (_editor ?? throw new InvalidOperationException("The editor closed by itself.")).BuildItem();
+        ErrorLog.Write("smoke-commit-save");
+        CloseEditor();
+        await ApplyEditResultAsync(gridId, key, TileEditPanel.EditResult.Saved, item);
         ErrorLog.Write("smoke-pass");
     }
 
@@ -1017,13 +1053,20 @@ public sealed partial class OverlayWindow : Window
         KeyboardAccelerator sender,
         KeyboardAcceleratorInvokedEventArgs args)
     {
-        HideOverlay();
         args.Handled = true;
+        if (_editor is not null)
+        {
+            // Later, so that this key press doesn't also close the overlay.
+            DispatcherQueue.TryEnqueue(CloseEditor);
+            return;
+        }
+
+        HideOverlay();
     }
 
     private void RootGrid_KeyDown(object sender, KeyRoutedEventArgs e)
     {
-        if (!_isVisible || _isEditing)
+        if (!_isVisible || _editor is not null)
         {
             return;
         }
@@ -1100,6 +1143,16 @@ public sealed partial class OverlayWindow : Window
                     return;
                 }
             }
+        }
+    }
+
+    /// <summary>By character instead of key, because / and ? sit elsewhere on other keyboard layouts.</summary>
+    private void RootGrid_CharacterReceived(UIElement sender, CharacterReceivedRoutedEventArgs e)
+    {
+        if (e.Character is '/' or '?' && _editor is null && e.OriginalSource is not TextBox)
+        {
+            SetSettingsOpen(!_settingsOpen);
+            e.Handled = true;
         }
     }
 
@@ -1270,12 +1323,12 @@ public sealed partial class OverlayWindow : Window
             BuildOriginPicker();
         }
 
-        PositionOnCursorMonitor();
+        PlaceWindow();
         DispatcherQueue.TryEnqueue(() =>
         {
             if (_isVisible)
             {
-                PositionOnCursorMonitor();
+                PlaceWindow();
             }
         });
         TryFocusOverlay();

@@ -156,10 +156,29 @@ public static class OverlayProbe
         System.Threading.Thread.Sleep(1500);
     }
 
-    public static bool IsOpen(int processId, string titlePrefix)
+    public static void Drag(int x, int y, int toX, int toY)
     {
-        IntPtr hwnd = Find(processId, titlePrefix, null);
-        return hwnd != IntPtr.Zero && IsWindowVisible(hwnd);
+        SetCursorPos(x, y);
+        System.Threading.Thread.Sleep(200);
+        mouse_event(2, 0, 0, 0, IntPtr.Zero);
+        for (int i = 1; i <= 10; i++)
+        {
+            SetCursorPos(x + (toX - x) * i / 10, y + (toY - y) * i / 10);
+            System.Threading.Thread.Sleep(30);
+        }
+        mouse_event(4, 0, 0, 0, IntPtr.Zero);
+        System.Threading.Thread.Sleep(500);
+    }
+
+    [DllImport("user32.dll")] private static extern void keybd_event(byte key, byte scan, uint flags, IntPtr extra);
+
+    public static void Press(byte key, bool shift)
+    {
+        if (shift) keybd_event(0x10, 0, 0, IntPtr.Zero);
+        keybd_event(key, 0, 0, IntPtr.Zero);
+        keybd_event(key, 0, 2, IntPtr.Zero);
+        if (shift) keybd_event(0x10, 0, 2, IntPtr.Zero);
+        System.Threading.Thread.Sleep(1500);
     }
 
     public static int[] Bounds(int processId)
@@ -311,7 +330,9 @@ finally {
     [OverlayProbe]::AnnounceThemeChange()
 }
 
-# Windows close when the user moves on, and tiles are edited instead of run while settings are open.
+function Get-Center([int[]] $Bounds) { $Bounds[0] + [int][Math]::Floor($Bounds[2] / 2) }
+
+# Closing on focus loss, keyboard shortcuts, staying in place, and the editor next to the grid.
 $app = Start-Process $Exe -PassThru
 try {
     Start-Sleep -Seconds 4
@@ -321,17 +342,41 @@ try {
     if ([OverlayProbe]::Describe($app.Id)) { throw "The overlay stayed open after clicking elsewhere." }
     Write-Output "PASS overlay closes when it loses focus"
 
-    [OverlayProbe]::PickTrayItem($app.Id, 2)
-    $bounds = [OverlayProbe]::Bounds($app.Id)
-    # Bottom row, first of four tiles.
-    [OverlayProbe]::Click($bounds[0] + $bounds[2] / 2 - 130, $bounds[1] + $bounds[3] - 60)
-    if (-not [OverlayProbe]::IsOpen($app.Id, "Edit action")) { throw "Clicking a tile in settings did not open its editor." }
-    Write-Output "PASS clicking a tile in settings edits it"
+    [OverlayProbe]::PickTrayItem($app.Id, 1)
+    $start = [OverlayProbe]::Bounds($app.Id)
+    [OverlayProbe]::Drag($start[0] + 40, $start[1] + 18, $start[0] - 20, $start[1] - 82)
+    $grid = [OverlayProbe]::Bounds($app.Id)
+    if ($grid[0] -ne $start[0] - 60 -or $grid[1] -ne $start[1] - 100) { throw "Dragging failed: $start -> $grid" }
 
+    # Slash and question mark, on the US layout that CI uses.
+    [OverlayProbe]::Press(0xBF, $false)
+    $settings = [OverlayProbe]::Bounds($app.Id)
+    if ($settings[3] -le $grid[3]) { throw "/ did not open the settings." }
+    if ([Math]::Abs((Get-Center $settings) - (Get-Center $grid)) -gt 1 -or $settings[1] -gt $grid[1]) {
+        throw "Opening the settings moved the window: $grid -> $settings"
+    }
+    [OverlayProbe]::Press(0xBF, $true)
+    $closed = [OverlayProbe]::Bounds($app.Id)
+    if ("$closed" -ne "$grid") { throw "Closing the settings with ? did not restore the window: $grid -> $closed" }
+    Write-Output "PASS / and ? toggle the settings without moving the window"
+
+    [OverlayProbe]::Press(0xBF, $false)
+    $settings = [OverlayProbe]::Bounds($app.Id)
+    # Bottom row, first of four tiles.
+    [OverlayProbe]::Click((Get-Center $settings) - 130, $settings[1] + $settings[3] - 60)
+    $editing = [OverlayProbe]::Bounds($app.Id)
+    if ($editing[2] -lt $settings[2] + 300) { throw "Clicking a tile in settings did not open the editor: $settings -> $editing" }
+    Write-Output "PASS clicking a tile in settings opens the editor next to the grid"
+
+    [OverlayProbe]::Press(0x1B, $false)
+    $closed = [OverlayProbe]::Bounds($app.Id)
+    if ("$closed" -ne "$settings") { throw "Esc did not close only the editor: $settings -> $closed" }
+    Write-Output "PASS Esc closes the editor first"
+
+    [OverlayProbe]::Click((Get-Center $settings) - 130, $settings[1] + $settings[3] - 60)
     [OverlayProbe]::Click(5, 5)
-    if ([OverlayProbe]::IsOpen($app.Id, "Edit action")) { throw "The editor stayed open after clicking elsewhere." }
-    if ([OverlayProbe]::Describe($app.Id)) { throw "The overlay came back after leaving the editor." }
-    Write-Output "PASS editor closes when it loses focus"
+    if ([OverlayProbe]::Describe($app.Id)) { throw "The overlay stayed open after leaving the editor." }
+    Write-Output "PASS overlay with editor closes when it loses focus"
 }
 finally {
     if (-not $app.HasExited) { $app.Kill(); $app.WaitForExit() }
