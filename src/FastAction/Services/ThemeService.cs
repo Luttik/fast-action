@@ -14,6 +14,9 @@ public sealed class ThemeService : IDisposable
 
     public bool IsDark => _isDark;
 
+    /// <summary>The theme the app shows: the user's choice, or the system theme.</summary>
+    public bool UsesDarkTheme => RequestedTheme() == ElementTheme.Dark;
+
     public event EventHandler<bool>? DarkModeChanged;
 
     public void Attach(Window window, Func<string>? themeProvider = null)
