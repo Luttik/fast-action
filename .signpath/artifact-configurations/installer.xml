@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SignPath artifact configuration "installer": paste into SignPath (slug: installer).
+     Input is the unsigned-installer-* artifact uploaded by .github/workflows/release.yml. -->
+<artifact-configuration xmlns="http://signpath.io/artifact-configuration/v1">
+  <zip-file>
+    <pe-file path="FastActionSetup.exe">
+      <authenticode-sign description="FastAction setup" description-url="https://github.com/Luttik/fast-action" />
+    </pe-file>
+  </zip-file>
+</artifact-configuration>

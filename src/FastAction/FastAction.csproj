@@ -57,20 +57,32 @@
   </ItemGroup>
 
   <ItemGroup>
-    <PackageReference Include="H.NotifyIcon.WinUI" Version="2.4.1" />
     <PackageReference Include="Microsoft.Windows.SDK.BuildTools" Version="10.0.28000.2270" />
     <PackageReference Include="Microsoft.WindowsAppSDK" Version="2.3.1" />
     <PackageReference Include="Microsoft.Windows.SDK.BuildTools.WinApp" Version="0.5.0" />
-    <PackageReference Include="YamlDotNet" Version="18.1.0" />
+    <PackageReference Include="System.Drawing.Common" Version="10.0.12" />
   </ItemGroup>
+
+  <!-- YamlDotNet is compiled from source (git submodule pinned to a release tag) into
+       FastAction.dll, so no unsigned third-party DLL ships; see README "Code signing". -->
+  <PropertyGroup>
+    <YamlDotNetSourceDir>$(MSBuildThisFileDirectory)..\..\external\YamlDotNet\YamlDotNet\</YamlDotNetSourceDir>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="$(YamlDotNetSourceDir)**\*.cs" Exclude="$(YamlDotNetSourceDir)Properties\**;$(YamlDotNetSourceDir)obj\**;$(YamlDotNetSourceDir)bin\**" Link="External\YamlDotNet\%(RecursiveDir)%(Filename)%(Extension)" />
+  </ItemGroup>
+  <Target Name="EnsureYamlDotNetSource" BeforeTargets="BeforeBuild">
+    <Error Condition="!Exists('$(YamlDotNetSourceDir)YamlDotNet.csproj')" Text="YamlDotNet sources missing. Run: git submodule update --init" />
+  </Target>
 
   <PropertyGroup Condition="'$(DisableHasPackageAndPublishMenuAddedByProject)'!='true' and '$(EnableMsixTooling)'=='true'">
     <HasPackageAndPublishMenu>true</HasPackageAndPublishMenu>
   </PropertyGroup>
 
   <PropertyGroup>
-    <PublishReadyToRun Condition="'$(Configuration)' == 'Debug'">False</PublishReadyToRun>
-    <PublishReadyToRun Condition="'$(Configuration)' != 'Debug'">True</PublishReadyToRun>
+    <!-- ReadyToRun recompiles dependency assemblies, stripping Microsoft's Authenticode
+         signatures, which Smart App Control then blocks. -->
+    <PublishReadyToRun>False</PublishReadyToRun>
     <PublishTrimmed Condition="'$(Configuration)' == 'Debug'">False</PublishTrimmed>
     <PublishTrimmed Condition="'$(Configuration)' != 'Debug'">False</PublishTrimmed>
   </PropertyGroup>

@@ -1,8 +1,6 @@
 using FastAction.Overlay;
 using FastAction.Services;
-using H.NotifyIcon;
 using Microsoft.UI.Xaml;
-using Microsoft.UI.Xaml.Controls;
 
 namespace FastAction;
 
@@ -12,8 +10,8 @@ public sealed partial class MainWindow : Window
     private readonly HotkeyService _hotkeyService;
     private readonly StartupService _startupService;
     private OverlayWindow? _overlay;
-    private TaskbarIcon? _trayIcon;
-    private ToggleMenuFlyoutItem? _startupMenuItem;
+    private TrayIcon? _trayIcon;
+    private TrayMenuItem? _startupMenuItem;
 
     public MainWindow(ConfigService configService, HotkeyService hotkeyService, StartupService startupService)
     {
@@ -41,84 +39,67 @@ public sealed partial class MainWindow : Window
 
     private void SetupTrayIcon()
     {
-        var flyout = new MenuFlyout();
-        flyout.Items.Add(CreateMenuItem("Open overlay", (_, _) => ShowOverlay()));
-        flyout.Items.Add(CreateMenuItem("Open config folder", (_, _) => _configService.OpenConfigFolder()));
-        flyout.Items.Add(CreateMenuItem("Reload config", (_, _) =>
+        _startupMenuItem = new TrayMenuItem("Start with Windows", ToggleStartup)
         {
-            try
-            {
-                _configService.Reload();
-                ShowTrayFeedback("Config reloaded", "Changes applied.");
-            }
-            catch (Exception ex)
-            {
-                ShowTrayFeedback("Config reload failed", ex.Message);
-            }
-        }));
-        flyout.Items.Add(new MenuFlyoutSeparator());
-
-        _startupMenuItem = new ToggleMenuFlyoutItem
-        {
-            Text = "Start with Windows",
             IsChecked = _configService.Config.RunOnStartup,
         };
-        _startupMenuItem.Click += (_, _) =>
-        {
-            var enabled = _startupMenuItem.IsChecked;
-            try
-            {
-                _startupService.SetEnabled(enabled);
-                _configService.SetRunOnStartup(enabled);
-            }
-            catch (Exception ex)
-            {
-                _startupMenuItem.IsChecked = !enabled;
-                ShowTrayFeedback("Couldn’t update startup setting", ex.Message);
-            }
-        };
-        flyout.Items.Add(_startupMenuItem);
 
-        flyout.Items.Add(new MenuFlyoutSeparator());
-        flyout.Items.Add(CreateMenuItem("Exit", (_, _) =>
-        {
-            _trayIcon?.Dispose();
-            _hotkeyService.Dispose();
-            _configService.Dispose();
-            Application.Current.Exit();
-        }));
+        TrayMenuItem[] menuItems =
+        [
+            new("Open overlay", ShowOverlay),
+            new("Open config folder", _configService.OpenConfigFolder),
+            new("Reload config", ReloadConfig),
+            TrayMenuItem.Separator,
+            _startupMenuItem,
+            TrayMenuItem.Separator,
+            new("Exit", Exit),
+        ];
 
-        _trayIcon = new TaskbarIcon
-        {
-            ToolTipText = "Fast Action",
-            ContextFlyout = flyout,
-            MenuActivation = H.NotifyIcon.Core.PopupActivationMode.LeftOrRightClick,
-            NoLeftClickDelay = true,
-        };
-
+        // Multi-size ICO so the shell picks a crisp tray size.
         var iconPath = Path.Combine(AppContext.BaseDirectory, "Assets", "AppIcon.ico");
-        var trayPng = Path.Combine(AppContext.BaseDirectory, "Assets", "Brand", "tray-32.png");
-        if (File.Exists(iconPath))
-        {
-            // Prefer multi-size ICO so the shell picks a crisp tray size.
-            _trayIcon.Icon = new System.Drawing.Icon(iconPath, 32, 32);
-        }
-        else if (File.Exists(trayPng))
-        {
-            using var bitmap = new System.Drawing.Bitmap(trayPng);
-            _trayIcon.Icon = System.Drawing.Icon.FromHandle(bitmap.GetHicon());
-        }
-
-        _trayIcon.LeftClickCommand = new SimpleCommand(ShowOverlay);
-        _trayIcon.ForceCreate();
-        TrayHost.Children.Add(_trayIcon);
+        _trayIcon = new TrayIcon(iconPath, "Fast Action", menuItems);
+        _trayIcon.Activated += (_, _) => ShowOverlay();
     }
 
-    private static MenuFlyoutItem CreateMenuItem(string text, RoutedEventHandler handler)
+    private void ReloadConfig()
     {
-        var item = new MenuFlyoutItem { Text = text };
-        item.Click += handler;
-        return item;
+        try
+        {
+            _configService.Reload();
+            ShowTrayFeedback("Config reloaded", "Changes applied.");
+        }
+        catch (Exception ex)
+        {
+            ShowTrayFeedback("Config reload failed", ex.Message);
+        }
+    }
+
+    private void ToggleStartup()
+    {
+        if (_startupMenuItem is null)
+        {
+            return;
+        }
+
+        var enabled = !_startupMenuItem.IsChecked;
+        try
+        {
+            _startupService.SetEnabled(enabled);
+            _configService.SetRunOnStartup(enabled);
+            _startupMenuItem.IsChecked = enabled;
+        }
+        catch (Exception ex)
+        {
+            ShowTrayFeedback("Couldn’t update startup setting", ex.Message);
+        }
+    }
+
+    private void Exit()
+    {
+        _trayIcon?.Dispose();
+        _hotkeyService.Dispose();
+        _configService.Dispose();
+        Application.Current.Exit();
     }
 
     public void AttachOverlay(OverlayWindow overlay)
@@ -201,21 +182,5 @@ public sealed partial class MainWindow : Window
         {
             // Notification APIs can fail on some shells; ignore.
         }
-    }
-    private sealed class SimpleCommand : System.Windows.Input.ICommand
-    {
-        private readonly Action _execute;
-
-        public SimpleCommand(Action execute) => _execute = execute;
-
-        public event EventHandler? CanExecuteChanged
-        {
-            add { }
-            remove { }
-        }
-
-        public bool CanExecute(object? parameter) => true;
-
-        public void Execute(object? parameter) => _execute();
     }
 }

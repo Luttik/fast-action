@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SignPath artifact configuration "app": paste into SignPath (slug: app).
+     Input is the unsigned-app-* artifact uploaded by .github/workflows/release.yml. -->
+<artifact-configuration xmlns="http://signpath.io/artifact-configuration/v1">
+  <zip-file>
+    <pe-file path="FastAction.exe">
+      <authenticode-sign description="FastAction" description-url="https://github.com/Luttik/fast-action" />
+    </pe-file>
+    <pe-file path="FastAction.dll">
+      <authenticode-sign description="FastAction" description-url="https://github.com/Luttik/fast-action" />
+    </pe-file>
+    <!-- Inno Setup's uninstaller (uninst-*.e32), renamed for a stable path. -->
+    <pe-file path="uninstaller.exe">
+      <authenticode-sign description="FastAction uninstaller" description-url="https://github.com/Luttik/fast-action" />
+    </pe-file>
+  </zip-file>
+</artifact-configuration>

@@ -19,13 +19,14 @@ Once the first release has gone through the one-time WinGet setup described in [
 winget install Luttik.FastAction
 ```
 
-Until then, or if you'd rather grab it directly, download the latest `FastActionSetup-*.exe` from [Releases](https://github.com/Luttik/fast-action/releases) and run it — it's a normal per-user/per-machine installer (via Inno Setup) with a Start Menu shortcut, per-user startup registration (`HKCU\...\Run`), and a clean uninstaller. No separate .NET or Windows App SDK runtime install is required; the app is self-contained.
+Until then, or if you'd rather grab it directly, download the latest `FastActionSetup-*.exe` from [Releases](https://github.com/Luttik/fast-action/releases) and run it — it's a normal machine-wide installer (via Inno Setup; requires admin) with a Start Menu shortcut, per-user startup registration (`HKCU\...\Run`), and a clean uninstaller. No separate .NET or Windows App SDK runtime install is required; the app is self-contained.
 
 ## Run from source
 
 You can also build and run the unpackaged app directly.
 
 ```powershell
+git submodule update --init   # once, for external/YamlDotNet
 cd c:\workspace\fast-action
 .\run.ps1
 ```
@@ -185,7 +186,7 @@ Either way, the tag push triggers [.github/workflows/release.yml](.github/workfl
 3. Publishes a GitHub Release with that installer attached and auto-generated release notes.
 4. Opens a PR against the [WinGet Community Repository](https://github.com/microsoft/winget-pkgs) (via [winget-releaser](https://github.com/vedantmgoyal9/winget-releaser)) so `winget install Luttik.FastAction` picks up the new version automatically.
 
-(The WinGet step lives in the same workflow rather than triggering off `release: published`, because GitHub Actions doesn't fire other workflows off events created by the default `GITHUB_TOKEN`.) The installer is currently unsigned, so Windows SmartScreen may warn on first run until the file builds up reputation; see "Code signing" below if that becomes a priority.
+(The WinGet step lives in the same workflow rather than triggering off `release: published`, because GitHub Actions doesn't fire other workflows off events created by the default `GITHUB_TOKEN`.) Until code signing is configured, builds are unsigned; see "Code signing" below.
 
 **Status**: [v0.0.1](https://github.com/Luttik/fast-action/releases/tag/v0.0.1) is out. First WinGet submission is open: [microsoft/winget-pkgs#408285](https://github.com/microsoft/winget-pkgs/pull/408285). Once that merges, `winget install Luttik.FastAction` works and later releases auto-update via `release.yml`.
 
@@ -201,12 +202,28 @@ After that PR merges, every subsequent tagged release keeps WinGet in sync autom
 
 ### Code signing
 
-The installer ships unsigned today. Two low/no-cost options to reduce SmartScreen friction later:
+Unsigned builds are blocked outright on machines with **Smart App Control** enabled (Windows 11), and get a SmartScreen warning elsewhere. Smart App Control checks every `.exe`/`.dll` the app loads, managed assemblies included, so it's not enough to sign only `FastAction.exe`. For the same reason `PublishReadyToRun` is off: it recompiles Microsoft's assemblies and strips their Microsoft signatures.
 
-- [SignPath.io's free OSS program](https://signpath.io/pricing) — free code signing for open-source projects, integrates with GitHub Actions.
-- A low-cost OV certificate (e.g. Certum ~$25-30/yr) added as a GitHub secret and wired into the `release.yml` build step.
+Signing is done for free by [SignPath Foundation](https://signpath.org/), which only signs the project's own code. So the release ships no third-party DLLs of its own:
 
-Neither is required for WinGet distribution to work.
+- **YamlDotNet** is compiled from source into `FastAction.dll`. The source is a git submodule at `external/YamlDotNet`, pinned to a release tag (clone with `git clone --recursive`, or run `git submodule update --init`). To upgrade it: `git -C external/YamlDotNet fetch --tags; git -C external/YamlDotNet checkout vX.Y.Z`, build, and commit the submodule bump.
+- **The tray icon** is implemented directly on the Win32 `Shell_NotifyIcon` API (`Services/TrayIcon.cs`) rather than via a NuGet package.
+- Everything else in the publish output is Microsoft's own, already-signed runtime and Windows App SDK files.
+
+`release.yml` then sends `FastAction.exe`, `FastAction.dll`, and Inno Setup's uninstaller to SignPath in one signing request, builds the installer from the signed files, and signs the installer in a second request. The SignPath artifact configurations live in [`.signpath/artifact-configurations/`](.signpath/artifact-configurations/). Each request needs a manual approval in SignPath, and since every merged PR cuts a release, each merge means two approvals. Signing stays disabled (releases ship unsigned) until it's configured:
+
+1. [Apply to SignPath Foundation](https://signpath.org/apply) with this repository. They review the project before accepting it.
+2. Once accepted, in SignPath: connect the GitHub repository as a trusted build system, create the project, and add two artifact configurations with slugs `app` and `installer` from the XML files above. Note the organization ID, project slug, and signing policy slug (usually `release-signing`), and create an API token for a user with submitter rights.
+3. In the GitHub repo, add the secret `SIGNPATH_API_TOKEN` and the variables `SIGNPATH_ORGANIZATION_ID`, `SIGNPATH_PROJECT_SLUG`, and `SIGNPATH_SIGNING_POLICY_SLUG`.
+
+### Code signing policy
+
+Free code signing provided by [SignPath.io](https://about.signpath.io/), certificate by [SignPath Foundation](https://signpath.org/).
+
+- Committers and reviewers: [Luttik](https://github.com/Luttik)
+- Approvers: [Luttik](https://github.com/Luttik)
+
+Privacy: this program will not transfer any information to other networked systems unless specifically requested by the user or the person installing or operating it.
 
 ### Microsoft Store (future work)
 
@@ -230,7 +247,7 @@ To check the same things locally before pushing:
 dotnet build src\FastAction\FastAction.csproj -c Release -p:Platform=x64
 
 # C# style/format check (add `dotnet format FastAction.sln` without --verify-no-changes to auto-fix)
-dotnet format FastAction.sln --verify-no-changes
+dotnet format FastAction.sln --verify-no-changes --exclude external/
 
 # Python lint/format (scripts/build_icons.py)
 pip install ruff

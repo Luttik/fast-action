@@ -1,0 +1,3 @@
+[submodule "external/YamlDotNet"]
+	path = external/YamlDotNet
+	url = https://github.com/aaubry/YamlDotNet.git

@@ -18,6 +18,8 @@ jobs:
         platform: [x64]
     steps:
       - uses: actions/checkout@v4
+        with:
+          submodules: true
 
       - name: Setup .NET
         uses: actions/setup-dotnet@v4
@@ -35,6 +37,8 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          submodules: true
 
       - name: Setup .NET
         uses: actions/setup-dotnet@v4
@@ -45,7 +49,8 @@ jobs:
         run: dotnet restore FastAction.sln -p:Platform=x64
 
       - name: dotnet format (verify)
-        run: dotnet format FastAction.sln --verify-no-changes --no-restore
+        # external/ holds upstream sources compiled in as-is; they follow their own style.
+        run: dotnet format FastAction.sln --verify-no-changes --no-restore --exclude external/
 
   ruff:
     name: Lint (ruff)
@@ -74,7 +79,7 @@ jobs:
         run: |
           Install-Module -Name PSScriptAnalyzer -Force -Scope CurrentUser -SkipPublisherCheck
           $files = Get-ChildItem -Path . -Recurse -Filter *.ps1 -File |
-            Where-Object { $_.FullName -notmatch '\\(bin|obj)\\' }
+            Where-Object { $_.FullName -notmatch '\\(bin|obj|external)\\' }
           $results = $files | ForEach-Object {
             Invoke-ScriptAnalyzer -Path $_.FullName -Settings ./PSScriptAnalyzerSettings.psd1
           }

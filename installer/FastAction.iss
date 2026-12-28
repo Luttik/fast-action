@@ -51,7 +51,7 @@ VersionInfoVersion={#MyAppVersion}
 DefaultDirName={autopf}\{#MyAppName}
 DefaultGroupName={#MyAppName}
 DisableProgramGroupPage=yes
-PrivilegesRequiredOverridesAllowed=dialog
+PrivilegesRequired=admin
 ArchitecturesAllowed={#MyAppArchIdentifier}
 ArchitecturesInstallIn64BitMode={#MyAppArchIdentifier}
 OutputDir={#OutputDir}
@@ -65,6 +65,13 @@ CloseApplicationsFilter=*.exe
 CloseApplications=yes
 RestartApplications=no
 ChangesAssociations=no
+; Smart App Control blocks unsigned uninstallers too. With /DSignedUninstallerDir=...
+; the first compile fails after writing an unsigned uninst-*.e32 there; once that file
+; is signed (release.yml sends it to SignPath), the next compile embeds its signature.
+#ifdef SignedUninstallerDir
+SignedUninstaller=yes
+SignedUninstallerDir={#SignedUninstallerDir}
+#endif
 
 [Languages]
 Name: "english"; MessagesFile: "compiler:Default.isl"
