@@ -244,7 +244,7 @@ Once published, `winget` also picks up the Store listing automatically via its `
 
 ## Development
 
-CI runs on every push/PR to `main` (see [.github/workflows/ci.yml](.github/workflows/ci.yml)): a Release build, unit tests, `dotnet format`, `ruff` (Python), `PSScriptAnalyzer` (PowerShell), `actionlint` and `zizmor` (workflows), and CodeQL (security).
+CI runs on every push/PR to `main` (see [.github/workflows/ci.yml](.github/workflows/ci.yml)): a Release build, a smoke test that launches the real app on Windows (`scripts/smoke_test.ps1`), unit tests, `dotnet format`, `ruff` (Python), `PSScriptAnalyzer` (PowerShell), `actionlint` and `zizmor` (workflows), and CodeQL (security).
 
 C# analyzers ([Meziantou.Analyzer](https://github.com/meziantou/Meziantou.Analyzer), [VS Threading Analyzers](https://github.com/microsoft/vs-threading) and the built-in .NET rules) run in every build. They are warnings locally and errors in CI; severities live in `.editorconfig`.
 

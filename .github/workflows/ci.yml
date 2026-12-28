@@ -36,6 +36,21 @@ jobs:
         # Directory.Build.props turns analyzer warnings into errors on GitHub Actions.
         run: dotnet build src/FastAction/FastAction.csproj -c Release -p:Platform=${{ matrix.platform }} -r win-${{ matrix.platform }} --no-restore
 
+      - name: Launch the app and run its self-tests
+        shell: pwsh
+        run: >
+          ./scripts/smoke_test.ps1
+          -Exe (Get-ChildItem src/FastAction/bin -Recurse -Filter FastAction.exe | Select-Object -First 1).FullName
+          -ScreenshotPath "$PWD/overlay.png"
+
+      - name: Upload screenshot
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: overlay-screenshot
+          path: overlay.png
+          if-no-files-found: ignore
+
   tests:
     name: Test (core logic)
     runs-on: ubuntu-latest
