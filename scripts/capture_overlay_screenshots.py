@@ -15,7 +15,7 @@ SHOTS: list[tuple[str, str, str]] = [
     ("overlay.html?view=overlay", "overlay-4x4.png", "#overlay"),
     ("overlay.html?view=overlay&start=Q&cols=3&rows=3", "overlay-3x3.png", "#overlay"),
     ("overlay.html?view=settings", "overlay-settings.png", "#overlay"),
-    ("tile-edit.html", "overlay-tile-edit.png", "#editor"),
+    ("overlay.html?view=edit", "overlay-tile-edit.png", "#overlay"),
 ]
 
 

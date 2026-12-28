@@ -16,7 +16,7 @@ A PowerToys-inspired Windows keyboard overlay. Press a global hotkey to open a Q
 </p>
 
 <p align="center">
-  <img src="docs/screenshots/overlay-tile-edit.png" alt="Shortcut editor with Lucide color palette" width="360" />
+  <img src="docs/screenshots/overlay-tile-edit.png" alt="Shortcut editor next to the grid" width="620" />
 </p>
 
 ## Requirements
@@ -156,7 +156,7 @@ The overlay is a rectangular slice of the US QWERTY map. `layout.startKey` is th
 
 `startKey: Q` with 3×3 is the letter core (`Q W E` / `A S D` / `Z X C`). Keys outside the current slice stay in `config.yaml` and come back if you enlarge the grid later.
 
-The gear on the overlay opens the settings, which write these values live. The acrylic settings toggle Desktop Acrylic, set the opacity (20–100, like Windows Terminal), and choose standard or soft blur. While settings are open, click a tile to edit that shortcut; otherwise right-click it. **Lucide color** tints that tile’s stroke icon (`icon.color`). Empty slots stay blank. Esc closes the overlay, and so does clicking anywhere else. The editor closes the same way, without saving. Backspace pops a nested grid.
+The gear on the overlay, `/` or `?` opens the settings, which write these values live. The acrylic settings toggle Desktop Acrylic, set the opacity (20–100, like Windows Terminal), and choose standard or soft blur. While settings are open, click a tile to edit that shortcut; otherwise right-click it. **Lucide color** tints that tile’s stroke icon (`icon.color`). Empty slots stay blank. The editor opens next to the grid. Esc closes the editor without saving, or else the overlay. Clicking outside the app closes both. Backspace pops a nested grid.
 
 Values with colons (protocol handlers like `ms-settings:`) must be quoted in YAML:
 

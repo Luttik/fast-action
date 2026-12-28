@@ -27,9 +27,14 @@
             <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="*" />
+            <ColumnDefinition Width="Auto" />
+        </Grid.ColumnDefinitions>
 
         <Grid
             x:Name="MenuRow"
+            Grid.ColumnSpan="2"
             Padding="8,4,8,0">
             <StackPanel
                 HorizontalAlignment="Right"
@@ -45,7 +50,7 @@
                     Height="28"
                     Padding="0"
                     Click="SettingsToggleButton_Click"
-                    ToolTipService.ToolTip="Settings">
+                    ToolTipService.ToolTip="Settings (?)">
                     <FontIcon FontSize="12" Glyph="&#xE713;" />
                 </Button>
                 <Button
@@ -252,10 +257,41 @@
                     Grid.Row="1"
                     Margin="12,12,12,16"
                     HorizontalAlignment="Center"
-                    VerticalAlignment="Center"
-                    Spacing="8" />
+                    VerticalAlignment="Top"
+                    Spacing="8">
+                    <StackPanel.Resources>
+                        <!-- Tiles: a faint fill, so the grid reads as a set of buttons. -->
+                        <ResourceDictionary>
+                            <ResourceDictionary.ThemeDictionaries>
+                                <ResourceDictionary x:Key="Dark">
+                                    <SolidColorBrush x:Key="ButtonBackground" Color="#0AFFFFFF" />
+                                    <SolidColorBrush x:Key="ButtonBackgroundPointerOver" Color="#1CFFFFFF" />
+                                    <SolidColorBrush x:Key="ButtonBackgroundPressed" Color="#12FFFFFF" />
+                                    <SolidColorBrush x:Key="ButtonBorderBrush" Color="#0AFFFFFF" />
+                                    <SolidColorBrush x:Key="ButtonBorderBrushPointerOver" Color="#14FFFFFF" />
+                                    <SolidColorBrush x:Key="ButtonBorderBrushPressed" Color="#0AFFFFFF" />
+                                </ResourceDictionary>
+                                <ResourceDictionary x:Key="Light">
+                                    <SolidColorBrush x:Key="ButtonBackground" Color="#73FFFFFF" />
+                                    <SolidColorBrush x:Key="ButtonBackgroundPointerOver" Color="#E6FFFFFF" />
+                                    <SolidColorBrush x:Key="ButtonBackgroundPressed" Color="#0A000000" />
+                                    <SolidColorBrush x:Key="ButtonBorderBrush" Color="#0A000000" />
+                                    <SolidColorBrush x:Key="ButtonBorderBrushPointerOver" Color="#1A000000" />
+                                    <SolidColorBrush x:Key="ButtonBorderBrushPressed" Color="#0F000000" />
+                                </ResourceDictionary>
+                                <ResourceDictionary x:Key="HighContrast" />
+                            </ResourceDictionary.ThemeDictionaries>
+                        </ResourceDictionary>
+                    </StackPanel.Resources>
+                </StackPanel>
             </Grid>
         </ScrollViewer>
+
+        <Border
+            x:Name="EditorHost"
+            Grid.Row="1"
+            Grid.Column="1"
+            Visibility="Collapsed" />
 
         <!-- InfoBar colours are see-through; the backing keeps the text readable over the tiles. -->
         <Border
