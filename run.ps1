@@ -1,7 +1,7 @@
 #Requires -Version 5.1
 <#
 .SYNOPSIS
-  Build and launch Fast Action (unpackaged WinUI tray app).
+  Build and launch Fast Actions (unpackaged WinUI tray app).
 
 .EXAMPLE
   .\run.ps1
@@ -41,7 +41,7 @@ if (-not (Test-Path $exe)) {
     throw "Executable not found: $exe`nRun without -NoBuild first."
 }
 
-Write-Host "Starting Fast Action..." -ForegroundColor Green
+Write-Host "Starting Fast Actions..." -ForegroundColor Green
 Write-Host "  Hotkey: Win+Shift+Space" -ForegroundColor DarkGray
 Write-Host "  Tray icon in the notification area" -ForegroundColor DarkGray
 Write-Host "  Config: $env:LOCALAPPDATA\FastAction\config.yaml" -ForegroundColor DarkGray

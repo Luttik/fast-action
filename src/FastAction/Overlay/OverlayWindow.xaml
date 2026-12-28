@@ -3,7 +3,7 @@
     x:Class="FastAction.Overlay.OverlayWindow"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-    Title="Fast Action">
+    Title="Fast Actions">
     <Grid
         x:Name="RootGrid"
         Background="Transparent"
@@ -100,7 +100,7 @@
                                 x:Name="RecordOpenHotkeyButton"
                                 MinWidth="168"
                                 HorizontalAlignment="Right"
-                                AutomationProperties.Name="Change the shortcut that opens Fast Action"
+                                AutomationProperties.Name="Change the shortcut that opens Fast Actions"
                                 Click="RecordOpenHotkeyButton_Click"
                                 ToolTipService.ToolTip="Click, then press the new shortcut" />
                         </Grid>
