@@ -27,24 +27,35 @@ function Shot($p, $name) {
   for ($i=0; $i -lt $s.Length; $i+=4000) { Write-Output "IMG $name $($s.Substring($i,[Math]::Min(4000,$s.Length-$i)))" }
 }
 function Start-App { $p = Start-Process $exe -PassThru; Start-Sleep 5; $p }
-try { Set-DisplayResolution -Width 1920 -Height 1080 -Force } catch { Write-Output "RES $_" }
-Write-Output "SCREEN $([System.Windows.Forms.SystemInformation]::VirtualScreen)"
-[OverlayProbe]::SetCursorPos(5,5) | Out-Null
-$p = Start-App; Shot $p "welcome"; $p.Kill(); $p.WaitForExit()
-foreach ($theme in "dark","light") {
-  $y = Get-Content $config -Raw
-  if ($y -match '(?m)^\s*theme:') { $y = $y -replace '(?m)^(\s*)theme:.*$', "`$1theme: $theme" } else { $y += "`nappearance:`n  theme: $theme`n" }
-  Set-Content $config $y
-  $p = Start-App
-  [OverlayProbe]::PickTrayItem($p.Id, 1); Shot $p "$theme-grid"
-  $b = [OverlayProbe]::Bounds($p.Id)
-  if ($b) {
-    [OverlayProbe]::SetCursorPos($b[0]+56, $b[1]+190) | Out-Null; [OverlayProbe]::mouse_event(1,2,2,0,[IntPtr]::Zero); Start-Sleep 2; Shot $p "$theme-hover"
-    [OverlayProbe]::mouse_event(8,0,0,0,[IntPtr]::Zero); [OverlayProbe]::mouse_event(16,0,0,0,[IntPtr]::Zero); Start-Sleep 3
-    Shot $p "$theme-editor"
-  }
-  $p.Kill(); $p.WaitForExit(); [OverlayProbe]::SetCursorPos(5,5) | Out-Null
-  $p = Start-App; [OverlayProbe]::PickTrayItem($p.Id, 2); Shot $p "$theme-settings"; $p.Kill(); $p.WaitForExit()
+
+function Region($x,$y,$w,$h,$name) {
+  $bmp = New-Object System.Drawing.Bitmap $w, $h; $g = [System.Drawing.Graphics]::FromImage($bmp); $g.CopyFromScreen($x,$y,0,0,$bmp.Size)
+  $ms = New-Object IO.MemoryStream; $bmp.Save($ms, [System.Drawing.Imaging.ImageFormat]::Png); $s=[Convert]::ToBase64String($ms.ToArray())
+  for ($i=0; $i -lt $s.Length; $i+=4000) { Write-Output "IMG $name $($s.Substring($i,[Math]::Min(4000,$s.Length-$i)))" }
 }
-Get-Content (Join-Path $env:LOCALAPPDATA "FastAction\crash.log") -ErrorAction SilentlyContinue
+$k = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize"
+if (-not (Test-Path $k)) { New-Item $k -Force | Out-Null }
+$p = Start-App
+foreach ($t in 0,1) {
+  Set-ItemProperty $k AppsUseLightTheme $t -Type DWord; Set-ItemProperty $k SystemUsesLightTheme $t -Type DWord
+  [OverlayProbe]::AnnounceThemeChange(); Start-Sleep 3
+  $m = [OverlayProbe]::OpenTrayMenu($p.Id); $b = [OverlayProbe]::TopLeft($m); Write-Output "INFO menu$t $($b -join ',')"
+  Region ([Math]::Max(0,$b[0]-10)) ([Math]::Max(0,$b[1]-10)) ($b[2]+20) ($b[3]+20) "menu$t"
+  [OverlayProbe]::CloseMenu($m)
+}
+$p.Kill(); $p.WaitForExit()
+
+# Upgrade from the released installer
+$links = "$env:ProgramData\Microsoft\Windows\Start Menu\Programs"
+Invoke-WebRequest https://github.com/Luttik/fast-action/releases/download/v0.3.0/FastActionSetup-0.3.0-x64.exe -OutFile old.exe
+Start-Process ./old.exe -ArgumentList "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /TASKS=desktopicon" -Wait
+Write-Output "INFO before: $((Get-ChildItem $links,"$env:PUBLIC\Desktop" -Recurse -Filter *Fast*Action*.lnk).FullName -join ' | ')"
+dotnet publish src/FastAction/FastAction.csproj -c Release -p:Platform=x64 -r win-x64 --self-contained true -p:Version=0.4.0 -o publish/x64 | Select-Object -Last 2
+$iscc = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
+if (-not (Test-Path $iscc)) { winget install --id JRSoftware.InnoSetup -e --scope machine --silent --accept-source-agreements --accept-package-agreements | Out-Null }
+& $iscc installer\FastAction.iss "/DMyAppVersion=0.4.0" "/DMyAppArch=x64" "/DSourceDir=$PWD\publish\x64" "/DOutputDir=$PWD\dist" | Select-Object -Last 3
+Start-Process ./dist/FastActionSetup-0.4.0-x64.exe -ArgumentList "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART" -Wait
+Write-Output "INFO after: $((Get-ChildItem $links,"$env:PUBLIC\Desktop" -Recurse -Filter *Fast*Action*.lnk).FullName -join ' | ')"
+Get-ItemProperty "HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*","HKLM:\Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*" -ErrorAction SilentlyContinue | Where-Object DisplayName -Like "Fast*Action*" | ForEach-Object { Write-Output "INFO app: $($_.DisplayName) | $($_.DisplayVersion) | $($_.InstallLocation) | $($_.PSChildName)" }
+Write-Output "INFO exe: $((Get-Item "$env:ProgramFiles\FastAction\FastAction.exe").VersionInfo.FileDescription)"
 exit 0
