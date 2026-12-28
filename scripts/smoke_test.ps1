@@ -144,6 +144,30 @@ public static class OverlayProbe
         return largest;
     }
 
+    [DllImport("user32.dll")] private static extern bool SetCursorPos(int x, int y);
+    [DllImport("user32.dll")] private static extern void mouse_event(uint flags, uint x, uint y, uint data, IntPtr extra);
+
+    public static void Click(int x, int y)
+    {
+        SetCursorPos(x, y);
+        System.Threading.Thread.Sleep(200);
+        mouse_event(2, 0, 0, 0, IntPtr.Zero);
+        mouse_event(4, 0, 0, 0, IntPtr.Zero);
+        System.Threading.Thread.Sleep(1500);
+    }
+
+    public static bool IsOpen(int processId, string titlePrefix)
+    {
+        IntPtr hwnd = Find(processId, titlePrefix, null);
+        return hwnd != IntPtr.Zero && IsWindowVisible(hwnd);
+    }
+
+    public static int[] Bounds(int processId)
+    {
+        Rect rect = LargestWindow(processId);
+        return new[] { rect.Left, rect.Top, rect.Right - rect.Left, rect.Bottom - rect.Top };
+    }
+
     public static int Height(int processId)
     {
         Rect rect = LargestWindow(processId);
@@ -285,6 +309,32 @@ finally {
     if ($null -eq $before) { Remove-ItemProperty $personalize AppsUseLightTheme }
     else { Set-ItemProperty $personalize AppsUseLightTheme $before -Type DWord }
     [OverlayProbe]::AnnounceThemeChange()
+}
+
+# Windows close when the user moves on, and tiles are edited instead of run while settings are open.
+$app = Start-Process $Exe -PassThru
+try {
+    Start-Sleep -Seconds 4
+    [OverlayProbe]::PickTrayItem($app.Id, 1)
+    if (-not [OverlayProbe]::Describe($app.Id)) { throw "Tray > Open overlay did nothing." }
+    [OverlayProbe]::Click(5, 5)
+    if ([OverlayProbe]::Describe($app.Id)) { throw "The overlay stayed open after clicking elsewhere." }
+    Write-Output "PASS overlay closes when it loses focus"
+
+    [OverlayProbe]::PickTrayItem($app.Id, 2)
+    $bounds = [OverlayProbe]::Bounds($app.Id)
+    # Bottom row, first of four tiles.
+    [OverlayProbe]::Click($bounds[0] + $bounds[2] / 2 - 130, $bounds[1] + $bounds[3] - 60)
+    if (-not [OverlayProbe]::IsOpen($app.Id, "Edit action")) { throw "Clicking a tile in settings did not open its editor." }
+    Write-Output "PASS clicking a tile in settings edits it"
+
+    [OverlayProbe]::Click(5, 5)
+    if ([OverlayProbe]::IsOpen($app.Id, "Edit action")) { throw "The editor stayed open after clicking elsewhere." }
+    if ([OverlayProbe]::Describe($app.Id)) { throw "The overlay came back after leaving the editor." }
+    Write-Output "PASS editor closes when it loses focus"
+}
+finally {
+    if (-not $app.HasExited) { $app.Kill(); $app.WaitForExit() }
 }
 
 Invoke-SelfTest "smoke-icons"

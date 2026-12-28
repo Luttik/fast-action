@@ -156,7 +156,7 @@ The overlay is a rectangular slice of the US QWERTY map. `layout.startKey` is th
 
 `startKey: Q` with 3×3 is the letter core (`Q W E` / `A S D` / `Z X C`). Keys outside the current slice stay in `config.yaml` and come back if you enlarge the grid later.
 
-The overlay **Grid** and **Appearance** menus (and the gear on the overlay) write these values live. **Appearance → Acrylic** toggles Desktop Acrylic, sets opacity (20–100, like Windows Terminal), and chooses standard vs soft blur. Right-click a tile to edit that shortcut; **Lucide color** tints that tile’s stroke icon (`icon.color`). Empty slots stay blank. Esc closes the overlay. Backspace pops a nested grid.
+The gear on the overlay opens the settings, which write these values live. The acrylic settings toggle Desktop Acrylic, set the opacity (20–100, like Windows Terminal), and choose standard or soft blur. While settings are open, click a tile to edit that shortcut; otherwise right-click it. **Lucide color** tints that tile’s stroke icon (`icon.color`). Empty slots stay blank. Esc closes the overlay, and so does clicking anywhere else. The editor closes the same way, without saving. Backspace pops a nested grid.
 
 Values with colons (protocol handlers like `ms-settings:`) must be quoted in YAML:
 
@@ -190,7 +190,7 @@ python scripts/build_icons.py
 
 ```
 src/FastAction/          WinUI 3 unpackaged tray app
-  Overlay/               Acrylic keyboard grid overlay + menu/settings
+  Overlay/               Acrylic keyboard grid overlay + settings
   Services/              Config, hotkey, actions, icons, theme
   Models/                YAML models + QWERTY layout
   Assets/config.example.yaml   shipped first-run template

@@ -43,6 +43,7 @@ public sealed partial class OverlayWindow : Window
     private bool _suppressSettingsEvents = true;
     private bool _settingsOpen;
     private readonly HotkeyCapture _hotkeyCapture;
+    private readonly FocusWatcher _focusWatcher;
 
     public event EventHandler<FeedbackEventArgs>? FeedbackRequested;
 
@@ -75,7 +76,6 @@ public sealed partial class OverlayWindow : Window
         {
             TryFocusOverlay();
             SyncSettingsPane();
-            RebuildMenus();
         };
         RootGrid.ActualThemeChanged += (_, _) =>
         {
@@ -91,6 +91,18 @@ public sealed partial class OverlayWindow : Window
         RootGrid.PointerReleased += RootGrid_PointerReleased;
         RootGrid.PointerCaptureLost += RootGrid_PointerCaptureLost;
         Activated += OnWindowActivated;
+        // The editor watches its own focus and reports back.
+        _focusWatcher = new FocusWatcher(
+            this,
+            isBusy: () => _isDragging || _isEditing || _awaitingActivation
+                || DateTime.UtcNow - _shownAtUtc < TimeSpan.FromMilliseconds(300),
+            left: otherApp =>
+            {
+                if (otherApp && _isVisible)
+                {
+                    HideOverlay();
+                }
+            });
         Microsoft.Win32.SystemEvents.DisplaySettingsChanged += OnDisplaySettingsChanged;
         _configService.ConfigChanged += OnConfigChanged;
     }
@@ -172,8 +184,6 @@ public sealed partial class OverlayWindow : Window
              current = VisualTreeHelper.GetParent(current))
         {
             if (current is Button
-                or MenuBar
-                or MenuBarItem
                 or ComboBox
                 or NumberBox
                 or RepeatButton
@@ -202,18 +212,6 @@ public sealed partial class OverlayWindow : Window
         {
             _awaitingActivation = false;
             TryFocusOverlay();
-            return;
-        }
-
-        // Close when focus is lost (unless mid-drag, editing, still opening, or a flyout is open).
-        if (_isVisible
-            && !_isDragging
-            && !_isEditing
-            && !_awaitingActivation
-            && DateTime.UtcNow - _shownAtUtc > TimeSpan.FromMilliseconds(300)
-            && !HasOpenPopup())
-        {
-            HideOverlay();
         }
     }
 
@@ -236,7 +234,6 @@ public sealed partial class OverlayWindow : Window
         _gridStack.Push(root.Id);
         _ = BindGridAsync(root);
         ClearStatus();
-        RebuildMenus();
         SyncSettingsPane();
 
         PositionOnCursorMonitor();
@@ -285,6 +282,10 @@ public sealed partial class OverlayWindow : Window
     public void HideOverlay()
     {
         StopOpenHotkeyCapture();
+        _focusWatcher.Stop();
+        // Start with the actions next time: with settings open, clicking a tile edits it.
+        _settingsOpen = false;
+        SettingsPane.Visibility = Visibility.Collapsed;
         _bindGeneration++;
         ClearStatus();
         AppWindow.Hide();
@@ -398,6 +399,10 @@ public sealed partial class OverlayWindow : Window
         if (!_isVisible)
         {
             ShowOverlay();
+        }
+        else
+        {
+            ForceForeground();
         }
 
         SetSettingsOpen(true);
@@ -526,7 +531,7 @@ public sealed partial class OverlayWindow : Window
         var rows = Math.Max(1, layout.RowCount);
         var tilesHeight = OverlayMetrics.TilesHeight(rows, tileSize);
         var menuHeight = MenuRow.ActualHeight > 1 ? MenuRow.ActualHeight : 40;
-        var menuWidth = MeasureMenuWidth();
+        const double menuWidth = 8 + 32 + 4 + 32 + 8;
         var settingsHeight = 0.0;
         var settingsWidth = 0.0;
         if (_settingsOpen)
@@ -568,19 +573,6 @@ public sealed partial class OverlayWindow : Window
         var x = work.X + (work.Width - width) / 2;
         var y = work.Y + (work.Height - height) / 2;
         AppWindow.MoveAndResize(new RectInt32(x, y, width, height));
-    }
-
-    private double MeasureMenuWidth()
-    {
-        const double pad = 16;
-        const double buttons = 32 + 4 + 32;
-        var menu = MeasureNaturalSize(OverlayMenu).Width;
-        if (menu <= 1)
-        {
-            menu = 168;
-        }
-
-        return pad + menu + 12 + buttons + pad;
     }
 
     private static Size MeasureNaturalSize(FrameworkElement element)
@@ -777,14 +769,24 @@ public sealed partial class OverlayWindow : Window
     {
         if (sender is Button { Tag: ActionTileViewModel tile })
         {
+            ActivateOrEditTile(tile);
+        }
+    }
+
+    /// <summary>With settings open, tiles are there to be changed, not run.</summary>
+    private void ActivateOrEditTile(ActionTileViewModel tile)
+    {
+        if (_settingsOpen)
+        {
+            _ = EditTileAsync(tile);
+        }
+        else
+        {
             ActivateTile(tile);
         }
     }
 
-    private void Tile_RightTapped(object sender, RightTappedRoutedEventArgs e) =>
-        _ = EditTileAsync(sender, e);
-
-    private async Task EditTileAsync(object sender, RightTappedRoutedEventArgs e)
+    private void Tile_RightTapped(object sender, RightTappedRoutedEventArgs e)
     {
         e.Handled = true;
         if (sender is not Button { Tag: ActionTileViewModel tile })
@@ -801,11 +803,18 @@ public sealed partial class OverlayWindow : Window
             return;
         }
 
-        if (_gridStack.Count == 0)
+        _ = EditTileAsync(tile);
+    }
+
+    private async Task EditTileAsync(ActionTileViewModel tile)
+    {
+        if (_isEditing || _gridStack.Count == 0)
         {
             return;
         }
 
+        StopOpenHotkeyCapture();
+        var leftForOtherApp = false;
         var gridId = _gridStack.Peek();
         var key = tile.Key;
         var existing = tile.Item;
@@ -822,6 +831,7 @@ public sealed partial class OverlayWindow : Window
                 existing,
                 near);
             ErrorLog.Write($"edit-closed result={result} itemNull={item is null}");
+            leftForOtherApp = result == TileEditWindow.EditResult.LeftForOtherApp;
 
             await ApplyEditResultAsync(gridId, key, result, item);
         }
@@ -836,8 +846,15 @@ public sealed partial class OverlayWindow : Window
             _shownAtUtc = DateTime.UtcNow;
             try
             {
-                ForceForeground();
-                TryFocusOverlay();
+                if (leftForOtherApp)
+                {
+                    HideOverlay();
+                }
+                else if (_isVisible)
+                {
+                    ForceForeground();
+                    TryFocusOverlay();
+                }
             }
             catch (Exception ex)
             {
@@ -973,6 +990,11 @@ public sealed partial class OverlayWindow : Window
 
         var (result, item) = await editTask;
         ErrorLog.Write($"smoke-editor-done result={result}");
+        if (result != TileEditWindow.EditResult.Saved)
+        {
+            throw new InvalidOperationException($"Expected the editor to save, got {result}.");
+        }
+
         await ApplyEditResultAsync(gridId, key, result, item);
         ErrorLog.Write("smoke-pass");
     }
@@ -1052,6 +1074,12 @@ public sealed partial class OverlayWindow : Window
             return;
         }
 
+        // Typing a number of columns or rows.
+        if (e.OriginalSource is TextBox)
+        {
+            return;
+        }
+
         var key = VirtualKeyToGridKey(e.Key);
         if (key is null)
         {
@@ -1065,9 +1093,9 @@ public sealed partial class OverlayWindow : Window
                 var button = wrapper.Children.OfType<Button>().FirstOrDefault();
                 if (button?.Tag is ActionTileViewModel tile
                     && string.Equals(tile.Key, key, StringComparison.OrdinalIgnoreCase)
-                    && !tile.IsEmpty)
+                    && (_settingsOpen || !tile.IsEmpty))
                 {
-                    ActivateTile(tile);
+                    ActivateOrEditTile(tile);
                     e.Handled = true;
                     return;
                 }
@@ -1213,7 +1241,6 @@ public sealed partial class OverlayWindow : Window
         _themeService.Apply();
         _iconResolver.ClearCache();
         ApplyBackdrop();
-        RebuildMenus();
         SyncSettingsPane();
         if (_isVisible)
         {
@@ -1385,189 +1412,6 @@ public sealed partial class OverlayWindow : Window
         _opacitySaveTimer.Start();
     }
 
-    private void RebuildMenus()
-    {
-        OverlayMenu.Items.Clear();
-        var layout = _configService.GetLayout();
-        var appearance = _configService.Config.Appearance ?? new AppearanceConfig();
-
-        var gridMenu = new MenuBarItem { Title = "Grid" };
-        var sizeMenu = new MenuFlyoutSubItem { Text = "Size" };
-        foreach (var preset in KeyboardLayout.SizePresets)
-        {
-            var item = new RadioMenuFlyoutItem
-            {
-                Text = preset.Label,
-                GroupName = "GridSize",
-                IsChecked = layout.RequestedRows == preset.Rows
-                    && layout.RequestedColumns == preset.Columns,
-            };
-            var captured = preset;
-            item.Click += (_, _) =>
-                _configService.UpdateLayout(layout.StartKey, captured.Columns, captured.Rows);
-            sizeMenu.Items.Add(item);
-        }
-
-        sizeMenu.Items.Add(new MenuFlyoutSeparator());
-        var customSize = new MenuFlyoutItem { Text = "Custom…" };
-        customSize.Click += (_, _) => SetSettingsOpen(true);
-        sizeMenu.Items.Add(customSize);
-        gridMenu.Items.Add(sizeMenu);
-
-        var startMenu = new MenuFlyoutSubItem { Text = "Start at" };
-        foreach (var origin in KeyboardLayout.CommonOrigins)
-        {
-            var item = new RadioMenuFlyoutItem
-            {
-                Text = OriginLabel(origin),
-                GroupName = "GridOrigin",
-                IsChecked = string.Equals(layout.StartKey, origin, StringComparison.OrdinalIgnoreCase),
-            };
-            var captured = origin;
-            item.Click += (_, _) =>
-                _configService.UpdateLayout(captured, layout.RequestedColumns, layout.RequestedRows);
-            startMenu.Items.Add(item);
-        }
-
-        startMenu.Items.Add(new MenuFlyoutSeparator());
-        var chooseKey = new MenuFlyoutItem { Text = "Choose key…" };
-        chooseKey.Click += (_, _) => SetSettingsOpen(true);
-        startMenu.Items.Add(chooseKey);
-        gridMenu.Items.Add(startMenu);
-
-        OverlayMenu.Items.Add(gridMenu);
-
-        var appearanceMenu = new MenuBarItem { Title = "Appearance" };
-        appearanceMenu.Items.Add(BuildThemeMenu(appearance));
-        appearanceMenu.Items.Add(BuildTileSizeMenu(appearance));
-        appearanceMenu.Items.Add(BuildCornerMenu(appearance));
-        appearanceMenu.Items.Add(BuildAcrylicMenu(appearance));
-        appearanceMenu.Items.Add(new MenuFlyoutSeparator());
-        var more = new MenuFlyoutItem { Text = "More settings…" };
-        more.Click += (_, _) => SetSettingsOpen(true);
-        appearanceMenu.Items.Add(more);
-        OverlayMenu.Items.Add(appearanceMenu);
-    }
-
-    private MenuFlyoutSubItem BuildThemeMenu(AppearanceConfig appearance)
-    {
-        var menu = new MenuFlyoutSubItem { Text = "Theme" };
-        AddAppearanceRadio(menu, "System", "ThemeChoice", appearance.Theme == "system", () =>
-            _configService.UpdateAppearance(theme: "system"));
-        AddAppearanceRadio(menu, "Light", "ThemeChoice", appearance.Theme == "light", () =>
-            _configService.UpdateAppearance(theme: "light"));
-        AddAppearanceRadio(menu, "Dark", "ThemeChoice", appearance.Theme == "dark", () =>
-            _configService.UpdateAppearance(theme: "dark"));
-        return menu;
-    }
-
-    private MenuFlyoutSubItem BuildTileSizeMenu(AppearanceConfig appearance)
-    {
-        var menu = new MenuFlyoutSubItem { Text = "Tiles" };
-        AddAppearanceRadio(
-            menu,
-            "Compact",
-            "TileSizeChoice",
-            appearance.TileSize == AppearanceConfig.CompactTileSize,
-            () => _configService.UpdateAppearance(tileSize: AppearanceConfig.CompactTileSize));
-        AddAppearanceRadio(
-            menu,
-            "Default",
-            "TileSizeChoice",
-            appearance.TileSize == AppearanceConfig.DefaultTileSize,
-            () => _configService.UpdateAppearance(tileSize: AppearanceConfig.DefaultTileSize));
-        AddAppearanceRadio(
-            menu,
-            "Large",
-            "TileSizeChoice",
-            appearance.TileSize == AppearanceConfig.LargeTileSize,
-            () => _configService.UpdateAppearance(tileSize: AppearanceConfig.LargeTileSize));
-        return menu;
-    }
-
-    private MenuFlyoutSubItem BuildCornerMenu(AppearanceConfig appearance)
-    {
-        var menu = new MenuFlyoutSubItem { Text = "Corners" };
-        AddAppearanceRadio(
-            menu,
-            "Sharp",
-            "CornerChoice",
-            appearance.CornerRadius == AppearanceConfig.SharpCornerRadius,
-            () => _configService.UpdateAppearance(cornerRadius: AppearanceConfig.SharpCornerRadius));
-        AddAppearanceRadio(
-            menu,
-            "Rounded",
-            "CornerChoice",
-            appearance.CornerRadius == AppearanceConfig.RoundedCornerRadius,
-            () => _configService.UpdateAppearance(cornerRadius: AppearanceConfig.RoundedCornerRadius));
-        AddAppearanceRadio(
-            menu,
-            "Pill",
-            "CornerChoice",
-            appearance.CornerRadius == AppearanceConfig.PillCornerRadius,
-            () => _configService.UpdateAppearance(cornerRadius: AppearanceConfig.PillCornerRadius));
-        return menu;
-    }
-
-    private MenuFlyoutSubItem BuildAcrylicMenu(AppearanceConfig appearance)
-    {
-        var menu = new MenuFlyoutSubItem { Text = "Acrylic" };
-        var enabled = new ToggleMenuFlyoutItem
-        {
-            Text = "Use acrylic",
-            IsChecked = appearance.Acrylic,
-        };
-        enabled.Click += (_, _) => _configService.UpdateAppearance(acrylic: enabled.IsChecked);
-        menu.Items.Add(enabled);
-        menu.Items.Add(new MenuFlyoutSeparator());
-        AddAppearanceRadio(menu, "Opacity 50%", "AcrylicOpacity", appearance.Opacity <= 55, () =>
-            _configService.UpdateAppearance(opacity: 50));
-        AddAppearanceRadio(menu, "Opacity 80%", "AcrylicOpacity", appearance.Opacity is > 55 and < 90, () =>
-            _configService.UpdateAppearance(opacity: 80));
-        AddAppearanceRadio(menu, "Opacity 100%", "AcrylicOpacity", appearance.Opacity >= 90, () =>
-            _configService.UpdateAppearance(opacity: 100));
-        menu.Items.Add(new MenuFlyoutSeparator());
-        AddAppearanceRadio(
-            menu,
-            "Standard blur",
-            "AcrylicBlur",
-            AppearanceConfig.NormalizeAcrylicBlur(appearance.AcrylicBlur) != "soft",
-            () => _configService.UpdateAppearance(acrylicBlur: "standard"));
-        AddAppearanceRadio(
-            menu,
-            "Soft blur",
-            "AcrylicBlur",
-            AppearanceConfig.NormalizeAcrylicBlur(appearance.AcrylicBlur) == "soft",
-            () => _configService.UpdateAppearance(acrylicBlur: "soft"));
-        return menu;
-    }
-
-    private static void AddAppearanceRadio(
-        MenuFlyoutSubItem menu,
-        string text,
-        string group,
-        bool isChecked,
-        Action apply)
-    {
-        var item = new RadioMenuFlyoutItem
-        {
-            Text = text,
-            GroupName = group,
-            IsChecked = isChecked,
-        };
-        item.Click += (_, _) => apply();
-        menu.Items.Add(item);
-    }
-
-    private static string OriginLabel(string key) => key switch
-    {
-        "1" => "1  ·  number row",
-        "Q" => "Q  ·  top letters",
-        "A" => "A  ·  home row",
-        "Z" => "Z  ·  bottom row",
-        _ => key,
-    };
-
     private void SyncSettingsPane()
     {
         _suppressSettingsEvents = true;
@@ -1665,23 +1509,6 @@ public sealed partial class OverlayWindow : Window
 
         var layout = _configService.GetLayout();
         _configService.UpdateLayout(key, layout.RequestedColumns, layout.RequestedRows);
-    }
-
-    private bool HasOpenPopup()
-    {
-        if (Content is not FrameworkElement { XamlRoot: not null } root)
-        {
-            return false;
-        }
-
-        try
-        {
-            return VisualTreeHelper.GetOpenPopupsForXamlRoot(root.XamlRoot).Count > 0;
-        }
-        catch
-        {
-            return false;
-        }
     }
 
     private static string? VirtualKeyToGridKey(VirtualKey key)

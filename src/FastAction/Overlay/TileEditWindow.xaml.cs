@@ -23,6 +23,7 @@ public sealed partial class TileEditWindow : Window
         Cancel,
         Saved,
         Cleared,
+        LeftForOtherApp,
     }
 
     private readonly IconResolver _iconResolver;
@@ -32,8 +33,10 @@ public sealed partial class TileEditWindow : Window
     private readonly DispatcherTimer _previewTimer;
     private readonly TypedEventHandler<object, WindowActivatedEventArgs> _activatedHandler;
     private readonly HotkeyCapture _hotkeyCapture;
+    private readonly FocusWatcher _focusWatcher;
     private bool _completed;
     private bool _isClosed;
+    private bool _isBrowsing;
     private bool _suppressPreview;
     private int _previewGeneration;
     private HotkeyConfig? _recordedHotkey;
@@ -78,6 +81,10 @@ public sealed partial class TileEditWindow : Window
 
         Closed += OnClosed;
         Activated += _activatedHandler;
+        _focusWatcher = new FocusWatcher(
+            this,
+            isBusy: () => _isBrowsing,
+            left: otherApp => Complete(otherApp ? EditResult.LeftForOtherApp : EditResult.Cancel, null));
 
         _ = RefreshPreviewAsync();
     }
@@ -506,6 +513,7 @@ public sealed partial class TileEditWindow : Window
         var presenter = AppWindow.Presenter as OverlappedPresenter;
         var wasAlwaysOnTop = presenter?.IsAlwaysOnTop ?? false;
 
+        _isBrowsing = true;
         try
         {
             ErrorLog.Write($"browse-open type={type}");
@@ -563,6 +571,7 @@ public sealed partial class TileEditWindow : Window
         }
         finally
         {
+            _isBrowsing = false;
             if (presenter is not null && !_isClosed)
             {
                 presenter.IsAlwaysOnTop = wasAlwaysOnTop;
@@ -611,6 +620,7 @@ public sealed partial class TileEditWindow : Window
     {
         _isClosed = true;
         _previewTimer.Stop();
+        _focusWatcher.Stop();
         _previewGeneration++;
         Activated -= _activatedHandler;
         _hotkeyCapture.Captured -= OnHotkeyCaptured;
