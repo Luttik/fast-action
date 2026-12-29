@@ -41,7 +41,7 @@ internal sealed class SettingsTransition
         _pane.Opacity = 0;
         _tilesOffset.X = tilesFrom.X;
         _tilesOffset.Y = tilesFrom.Y;
-        Begin(tilesFrom, default, 0, 1, fadeDelay: SlideMilliseconds - FadeMilliseconds, () => Finish());
+        Begin(tilesFrom, default, 0, 1, fadeDelay: 30, () => Finish());
     }
 
     /// <param name="tilesTo">Where the tiles will be, relative to where they are now.</param>
