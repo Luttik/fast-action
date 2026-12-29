@@ -289,7 +289,7 @@ finally {
 
 # A theme that differs from Windows has to be right from the first frame.
 $config = Join-Path $data "config.yaml"
-Add-Type -AssemblyName System.Drawing
+Add-Type -AssemblyName System.Windows.Forms, System.Drawing
 function Get-Brightness([int] $X, [int] $Y) {
     $pixel = New-Object System.Drawing.Bitmap 1, 1
     $graphics = [System.Drawing.Graphics]::FromImage($pixel)
@@ -299,8 +299,12 @@ function Get-Brightness([int] $X, [int] $Y) {
     $pixel.Dispose()
 }
 
-foreach ($theme in "dark", "light") {
-    (Get-Content $config -Raw) -replace "(?m)^(\s*)theme:.*$", "`$1theme: $theme" | Set-Content $config -Encoding utf8
+# Without acrylic the background is exactly this color, whatever the opacity.
+$solid = @{ dark = 32 / 255; light = 243 / 255 }
+foreach ($case in "dark true", "light true", "dark false", "light false") {
+    $theme, $acrylic = $case -split " "
+    (Get-Content $config -Raw) -replace "(?m)^(\s*)theme:.*$", "`$1theme: $theme" `
+        -replace "(?m)^(\s*)acrylic:.*$", "`$1acrylic: $acrylic" | Set-Content $config -Encoding utf8
     $app = Start-Process $Exe -PassThru
     try {
         Start-Sleep -Seconds 4
@@ -308,7 +312,10 @@ foreach ($theme in "dark", "light") {
         $corner = [OverlayProbe]::BottomLeft($app.Id)
         $brightness = Get-Brightness ($corner[0] + 14) ($corner[1] - 8)
         if (($brightness -lt 0.5) -ne ($theme -eq "dark")) { throw "The $theme theme has the wrong background ($brightness)." }
-        Write-Output "PASS $theme theme"
+        if ($acrylic -eq "false" -and [Math]::Abs($brightness - $solid[$theme]) -gt 0.01) {
+            throw "The $theme theme without acrylic should be $($solid[$theme]), not $brightness."
+        }
+        Write-Output "PASS $theme theme (acrylic: $acrylic)"
     }
     finally {
         if (-not $app.HasExited) { $app.Kill(); $app.WaitForExit() }
@@ -377,8 +384,12 @@ try {
     [OverlayProbe]::Press(0xBF, $false)
     $settings = [OverlayProbe]::Bounds($app.Id)
     if ($settings[3] -le $grid[3]) { throw "/ did not open the settings." }
-    if ([Math]::Abs((Get-Center $settings) - (Get-Center $grid)) -gt 1 -or $settings[1] -gt $grid[1]) {
-        throw "Opening the settings moved the window: $grid -> $settings"
+    # Grows around its center, but stays on the screen.
+    $work = [System.Windows.Forms.Screen]::PrimaryScreen.WorkingArea
+    $top = $grid[1] + [int][Math]::Floor($grid[3] / 2) - [int][Math]::Floor($settings[3] / 2)
+    $top = [Math]::Max($work.Top, [Math]::Min($top, $work.Bottom - $settings[3]))
+    if ([Math]::Abs((Get-Center $settings) - (Get-Center $grid)) -gt 1 -or [Math]::Abs($settings[1] - $top) -gt 1) {
+        throw "The settings did not open around the grid: $grid -> $settings (expected top $top)"
     }
     [OverlayProbe]::Press(0xBF, $true)
     $closed = [OverlayProbe]::Bounds($app.Id)

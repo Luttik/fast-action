@@ -21,19 +21,20 @@ public static class OverlayMetrics
         Math.Max(GridWidth(columns, tileSize), Math.Max(chromeWidth, extraWidth));
 
     /// <summary>
-    /// Position in pixels that keeps the grid where it is: same top and same center, with the editor
-    /// growing to the right. Only moves when the window would otherwise leave the screen.
+    /// Position in pixels that keeps the center of the main part (grid and settings) where it is, with
+    /// the editor growing to the right. Only moves when the window would otherwise leave the screen.
     /// </summary>
     public static (int X, int Y) Place(
-        int gridCenterX,
-        int top,
+        int centerX,
+        int centerY,
         int mainWidth,
+        int mainHeight,
         int width,
         int height,
         (int X, int Y, int Width, int Height) work)
     {
-        var x = Math.Min(gridCenterX - (mainWidth / 2), work.X + work.Width - width);
-        var y = Math.Min(top, work.Y + work.Height - height);
+        var x = Math.Min(centerX - (mainWidth / 2), work.X + work.Width - width);
+        var y = Math.Min(centerY - (mainHeight / 2), work.Y + work.Height - height);
         return (Math.Max(work.X, x), Math.Max(work.Y, y));
     }
 }
