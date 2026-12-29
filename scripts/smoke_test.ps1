@@ -181,6 +181,23 @@ public static class OverlayProbe
         System.Threading.Thread.Sleep(500);
     }
 
+    [DllImport("user32.dll")] private static extern bool SystemParametersInfo(uint action, uint param, IntPtr value, uint flags);
+
+    // "Animation effects" in Windows Settings, which can be off on a server.
+    public static void SetAnimations(bool on)
+    {
+        SystemParametersInfo(0x1043, 0, (IntPtr)(on ? 1 : 0), 2);
+    }
+
+    // Again before the transition of the first press is over.
+    public static void PressTwice(byte key)
+    {
+        keybd_event(key, 0, 0, IntPtr.Zero);
+        keybd_event(key, 0, 2, IntPtr.Zero);
+        System.Threading.Thread.Sleep(60);
+        Press(key, false);
+    }
+
     [DllImport("user32.dll")] private static extern void keybd_event(byte key, byte scan, uint flags, IntPtr extra);
 
     public static void Press(byte key, bool shift)
@@ -361,6 +378,8 @@ function Open-TileEditor([int] $ProcessId, [int[]] $Settings) {
     $bounds
 }
 
+[OverlayProbe]::SetAnimations($true)
+
 # Closing on focus loss, keyboard shortcuts, staying in place, and the editor next to the grid.
 $app = Start-Process $Exe -PassThru
 try {
@@ -395,6 +414,11 @@ try {
     $closed = [OverlayProbe]::Bounds($app.Id)
     if ("$closed" -ne "$grid") { throw "Closing the settings with ? did not restore the window: $grid -> $closed" }
     Write-Output "PASS / and ? toggle the settings without moving the window"
+
+    [OverlayProbe]::PressTwice(0xBF)
+    $closed = [OverlayProbe]::Bounds($app.Id)
+    if ("$closed" -ne "$grid") { throw "Pressing / twice quickly did not restore the window: $grid -> $closed" }
+    Write-Output "PASS / twice quickly closes the settings again"
 
     [OverlayProbe]::Press(0xBF, $false)
     $settings = [OverlayProbe]::Bounds($app.Id)

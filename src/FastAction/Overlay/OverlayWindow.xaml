@@ -70,6 +70,7 @@
 
         <!-- Scrolls when settings and tiles together don't fit a small screen. -->
         <ScrollViewer
+            x:Name="MainScroller"
             Grid.Row="1"
             HorizontalScrollBarVisibility="Disabled"
             HorizontalScrollMode="Disabled"
