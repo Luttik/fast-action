@@ -15,6 +15,7 @@ appearance:
   acrylic: true
   opacity: 80 # 20–100, like Windows Terminal
   acrylicBlur: standard # standard | soft
+  tileBackground: true # faint fill behind every tile
 # Everything below ships with Windows, so each tile works on a clean PC.
 grids:
   - id: home

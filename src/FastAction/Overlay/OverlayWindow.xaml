@@ -164,6 +164,7 @@
                                 <Grid.RowDefinitions>
                                     <RowDefinition Height="Auto" />
                                     <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
                                 </Grid.RowDefinitions>
 
                                 <StackPanel Spacing="4">
@@ -242,6 +243,17 @@
                                         Minimum="20"
                                         StepFrequency="1"
                                         ValueChanged="OpacitySlider_ValueChanged" />
+                                </StackPanel>
+
+                                <StackPanel Grid.Row="2" Spacing="4">
+                                    <TextBlock Style="{StaticResource FieldLabelStyle}" Text="Tile background" />
+                                    <ToggleSwitch
+                                        x:Name="TileBackgroundSwitch"
+                                        MinWidth="0"
+                                        AutomationProperties.Name="Tile background"
+                                        OffContent="Off"
+                                        OnContent="On"
+                                        Toggled="TileBackgroundSwitch_Toggled" />
                                 </StackPanel>
                             </Grid>
                         </StackPanel>

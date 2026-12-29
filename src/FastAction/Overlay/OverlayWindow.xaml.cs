@@ -41,6 +41,7 @@ public sealed partial class OverlayWindow : Window
     private int _gridCenterX;
     private int _top;
     private int _mainWidth;
+    private PointInt32 _placedAt;
     private DispatcherTimer? _statusTimer;
     private DispatcherTimer? _opacitySaveTimer;
     // On until the first sync: loading the XAML already raises ValueChanged, which saved 20% opacity.
@@ -169,13 +170,6 @@ public sealed partial class OverlayWindow : Window
     {
         _isDragging = false;
         _shownAtUtc = DateTime.UtcNow;
-        var position = AppWindow.Position;
-        if (position.X != _dragStartWindow.X || position.Y != _dragStartWindow.Y)
-        {
-            _gridCenterX = position.X + (_mainWidth / 2);
-            _top = position.Y;
-        }
-
         try
         {
             RootGrid.ReleasePointerCapture(pointer);
@@ -316,7 +310,7 @@ public sealed partial class OverlayWindow : Window
         StatusBar.IsOpen = true;
 
         _statusTimer?.Stop();
-        if (autoClose && severity is (InfoBarSeverity.Success or InfoBarSeverity.Informational))
+        if (autoClose && severity == InfoBarSeverity.Informational)
         {
             _statusTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(3) };
             _statusTimer.Tick += (_, _) =>
@@ -533,12 +527,21 @@ public sealed partial class OverlayWindow : Window
         var scale = GetScaleForPoint(cursor);
         _gridCenterX = work.X + (work.Width / 2);
         _top = work.Y + ((work.Height - (int)Math.Ceiling(MeasureMain(withSettings: false).Height * scale)) / 2);
+        _placedAt = AppWindow.Position;
         PlaceWindow();
     }
 
     /// <summary>Fit the window to its content without moving the grid.</summary>
     private void PlaceWindow()
     {
+        // The user dragged it, by the title bar area or anywhere else.
+        var position = AppWindow.Position;
+        if (position.X != _placedAt.X || position.Y != _placedAt.Y)
+        {
+            _gridCenterX = position.X + (_mainWidth / 2);
+            _top = position.Y;
+        }
+
         var anchor = new PointInt32(_gridCenterX, _top);
         var work = GetWorkArea(anchor);
         if (work.Width <= 0 || work.Height <= 0)
@@ -573,6 +576,7 @@ public sealed partial class OverlayWindow : Window
             pixelHeight,
             (work.X, work.Y, work.Width, work.Height));
         AppWindow.MoveAndResize(new RectInt32(x, y, pixelWidth, pixelHeight));
+        _placedAt = AppWindow.Position;
     }
 
     private double MenuHeight => MenuRow.ActualHeight > 1 ? MenuRow.ActualHeight : 40;
@@ -770,10 +774,15 @@ public sealed partial class OverlayWindow : Window
             Tag = tile,
             IsEnabled = true,
             Opacity = tile.IsEmpty ? 0.35 : 1,
-            BorderThickness = new Thickness(1),
             CornerRadius = new CornerRadius(corner),
             Content = content,
         };
+        if (!appearance.TileBackground)
+        {
+            button.Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent);
+            button.BorderThickness = new Thickness(0);
+        }
+
         if (content.Children.OfType<TextBlock>().FirstOrDefault() is { } nameLabel)
         {
             // Only useful when the name doesn't fit; otherwise it just covers the tile.
@@ -802,6 +811,15 @@ public sealed partial class OverlayWindow : Window
 
         wrapper.Children.Add(button);
         wrapper.Children.Add(keyLabel);
+        wrapper.Children.Add(new Border
+        {
+            BorderBrush = (Brush)Application.Current.Resources["AccentFillColorDefaultBrush"],
+            BorderThickness = new Thickness(2),
+            CornerRadius = new CornerRadius(corner),
+            IsHitTestVisible = false,
+            Tag = tile.Key,
+            Visibility = Visibility.Collapsed,
+        });
         return wrapper;
     }
 
@@ -909,20 +927,13 @@ public sealed partial class OverlayWindow : Window
     /// <summary>Outline the tile that the editor is about.</summary>
     private void MarkEditedTile()
     {
-        foreach (var button in RowsHost.Children.OfType<StackPanel>()
+        foreach (var outline in RowsHost.Children.OfType<StackPanel>()
             .SelectMany(row => row.Children.OfType<Grid>())
-            .SelectMany(wrapper => wrapper.Children.OfType<Button>()))
+            .SelectMany(wrapper => wrapper.Children.OfType<Border>()))
         {
-            if (_editor is not null && button.Tag is ActionTileViewModel tile && tile.Key == _editor.Key)
-            {
-                button.BorderBrush = (Brush)Application.Current.Resources["AccentFillColorDefaultBrush"];
-                button.BorderThickness = new Thickness(2);
-            }
-            else
-            {
-                button.ClearValue(Control.BorderBrushProperty);
-                button.BorderThickness = new Thickness(1);
-            }
+            outline.Visibility = _editor is not null && outline.Tag is string key && key == _editor.Key
+                ? Visibility.Visible
+                : Visibility.Collapsed;
         }
     }
 
@@ -953,14 +964,12 @@ public sealed partial class OverlayWindow : Window
                 ErrorLog.Write("edit-refresh-begin");
                 await RefreshCurrentGridAsync();
                 ErrorLog.Write("edit-refresh-done");
-                ShowStatus("Saved", $"Updated key {key}.", InfoBarSeverity.Success);
                 break;
             case TileEditPanel.EditResult.Cleared:
                 ErrorLog.Write("edit-clear-begin");
                 _configService.ClearItem(gridId, key);
                 _iconResolver.ClearCache();
                 await RefreshCurrentGridAsync();
-                ShowStatus("Cleared", $"Removed action on key {key}.", InfoBarSeverity.Success);
                 break;
             default:
                 ErrorLog.Write("edit-cancelled");
@@ -1351,7 +1360,7 @@ public sealed partial class OverlayWindow : Window
         try
         {
             _configService.UpdateHotkey(hotkey);
-            ShowStatus("Saved", $"{HotkeyChord.Format(hotkey)} now opens Fast Actions.", InfoBarSeverity.Success);
+            ClearStatus();
         }
         catch (Exception ex)
         {
@@ -1446,6 +1455,14 @@ public sealed partial class OverlayWindow : Window
         _configService.UpdateAppearance(acrylic: AcrylicSwitch.IsOn);
     }
 
+    private void TileBackgroundSwitch_Toggled(object sender, RoutedEventArgs e)
+    {
+        if (!_suppressSettingsEvents)
+        {
+            _configService.UpdateAppearance(tileBackground: TileBackgroundSwitch.IsOn);
+        }
+    }
+
     private void OpacitySlider_ValueChanged(object sender, Microsoft.UI.Xaml.Controls.Primitives.RangeBaseValueChangedEventArgs e)
     {
         if (_suppressSettingsEvents)
@@ -1494,6 +1511,7 @@ public sealed partial class OverlayWindow : Window
                 _ => 1,
             };
             AcrylicSwitch.IsOn = appearance.Acrylic;
+            TileBackgroundSwitch.IsOn = appearance.TileBackground;
             OpacitySlider.Value = AppearanceConfig.NormalizeOpacity(appearance.Opacity);
             OpacityLabel.Text = $"Opacity: {AppearanceConfig.NormalizeOpacity(appearance.Opacity)}%";
             BlurBox.IsEnabled = appearance.Acrylic;

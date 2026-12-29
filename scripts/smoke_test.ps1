@@ -156,6 +156,16 @@ public static class OverlayProbe
         System.Threading.Thread.Sleep(1500);
     }
 
+    [DllImport("user32.dll")] private static extern int GetSystemMetrics(int index);
+
+    // Real mouse input; SetCursorPos alone doesn't reach apps that use pointer input.
+    private static void MoveMouse(int x, int y)
+    {
+        uint absoluteX = (uint)((x * 65536 + 32768) / GetSystemMetrics(0));
+        uint absoluteY = (uint)((y * 65536 + 32768) / GetSystemMetrics(1));
+        mouse_event(0x8001, absoluteX, absoluteY, 0, IntPtr.Zero);
+    }
+
     public static void Drag(int x, int y, int toX, int toY)
     {
         SetCursorPos(x, y);
@@ -163,7 +173,7 @@ public static class OverlayProbe
         mouse_event(2, 0, 0, 0, IntPtr.Zero);
         for (int i = 1; i <= 10; i++)
         {
-            SetCursorPos(x + (toX - x) * i / 10, y + (toY - y) * i / 10);
+            MoveMouse(x + (toX - x) * i / 10, y + (toY - y) * i / 10);
             System.Threading.Thread.Sleep(30);
         }
         mouse_event(4, 0, 0, 0, IntPtr.Zero);

@@ -56,6 +56,22 @@ public sealed class ConfigServiceTests : IDisposable
     }
 
     [Fact]
+    public void TileBackground_IsOnByDefaultAndIsSaved()
+    {
+        File.WriteAllText(
+            _service.ConfigPath,
+            "appearance:\n  theme: dark\ngrids:\n  - id: home\n    items: []\n");
+        _service.Initialize();
+        Assert.True(_service.Config.Appearance.TileBackground);
+
+        _service.UpdateAppearance(tileBackground: false);
+        _service.Reload();
+
+        Assert.False(_service.Config.Appearance.TileBackground);
+        Assert.Equal("dark", _service.Config.Appearance.Theme);
+    }
+
+    [Fact]
     public void FailedReload_KeepsTheLastGoodConfig()
     {
         _service.Initialize();
