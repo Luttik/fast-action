@@ -38,20 +38,21 @@ public sealed class OverlayMetricsTests
     private static readonly (int X, int Y, int Width, int Height) Screen = (0, 0, 1920, 1040);
 
     [Fact]
-    public void Place_SettingsKeepTopAndCenter()
+    public void Place_SettingsGrowAroundTheCenter()
     {
-        Assert.Equal((300, 50), OverlayMetrics.Place(500, 50, 400, 400, 436, Screen));
-        Assert.Equal((225, 50), OverlayMetrics.Place(500, 50, 550, 550, 940, Screen));
+        Assert.Equal((300, 302), OverlayMetrics.Place(500, 520, 400, 436, 400, 436, Screen));
+        Assert.Equal((225, 50), OverlayMetrics.Place(500, 520, 550, 940, 550, 940, Screen));
     }
 
     [Fact]
     public void Place_EditorGrowsToTheRight() =>
-        Assert.Equal((300, 50), OverlayMetrics.Place(500, 50, 400, 760, 700, Screen));
+        Assert.Equal((300, 50), OverlayMetrics.Place(500, 268, 400, 436, 760, 700, Screen));
 
     [Fact]
     public void Place_StaysOnScreen()
     {
-        Assert.Equal((1160, 340), OverlayMetrics.Place(1700, 600, 400, 760, 700, Screen));
-        Assert.Equal((-1920, 0), OverlayMetrics.Place(-1900, 10, 400, 400, 1200, (-1920, 0, 1920, 1040)));
+        Assert.Equal((1160, 340), OverlayMetrics.Place(1700, 900, 400, 436, 760, 700, Screen));
+        Assert.Equal((225, 0), OverlayMetrics.Place(500, 268, 550, 940, 550, 940, Screen));
+        Assert.Equal((-1920, 0), OverlayMetrics.Place(-1900, 400, 400, 1040, 400, 1200, (-1920, 0, 1920, 1040)));
     }
 }

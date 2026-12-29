@@ -99,7 +99,7 @@ appearance:
   cornerRadius: 12          # 4 | 12 | 22
   tileBackground: true      # faint fill behind every tile
   acrylic: true             # Windows Terminal-style frosted glass
-  opacity: 80               # 20–100 (higher = more solid)
+  opacity: 80               # 20–100 (higher = more solid), only with acrylic
   acrylicBlur: standard     # standard | soft
 grids:
   - id: home

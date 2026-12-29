@@ -36,10 +36,12 @@ public sealed partial class OverlayWindow : Window
     private DateTime _shownAtUtc;
     private PointInt32 _dragStartCursor;
     private PointInt32 _dragStartWindow;
-    // Where the grid is, in pixels. Opening settings or the editor doesn't change these.
-    private int _gridCenterX;
-    private int _top;
+    // The middle of the grid and settings, in pixels. Opening settings or the editor doesn't change it.
+    private int _centerX;
+    private int _centerY;
     private int _mainWidth;
+    private int _mainHeight;
+    private int _tilesHeight;
     private PointInt32 _placedAt;
     private DispatcherTimer? _statusTimer;
     private DispatcherTimer? _opacitySaveTimer;
@@ -444,10 +446,8 @@ public sealed partial class OverlayWindow : Window
             _acrylicController = null;
             _configurationSource = null;
             SystemBackdrop = appearance.Acrylic ? new DesktopAcrylicBackdrop() : null;
-            var alpha = appearance.Acrylic
-                ? (byte)255
-                : (byte)Math.Clamp((int)Math.Round(opacity * 255), 51, 255);
-            RootGrid.Background = new SolidColorBrush(Color.FromArgb(alpha, baseColor.R, baseColor.G, baseColor.B));
+            // Always solid: without acrylic there is only black behind the window, so opacity would darken it.
+            RootGrid.Background = new SolidColorBrush(baseColor);
             return;
         }
 
@@ -517,25 +517,25 @@ public sealed partial class OverlayWindow : Window
     {
         var cursor = GetCursorPoint();
         var work = GetWorkArea(cursor);
-        var scale = GetScaleForPoint(cursor);
-        _gridCenterX = work.X + (work.Width / 2);
-        _top = work.Y + ((work.Height - (int)Math.Ceiling(MeasureMain(withSettings: false).Height * scale)) / 2);
+        _centerX = work.X + (work.Width / 2);
+        _centerY = work.Y + (work.Height / 2);
+        _tilesHeight = 0;
         _placedAt = AppWindow.Position;
         PlaceWindow();
     }
 
-    /// <summary>Fit the window to its content without moving the grid.</summary>
+    /// <summary>Fit the window to its content, growing around its center.</summary>
     private void PlaceWindow()
     {
         // The user dragged it, by the title bar area or anywhere else.
         var position = AppWindow.Position;
         if (position.X != _placedAt.X || position.Y != _placedAt.Y)
         {
-            _gridCenterX = position.X + (_mainWidth / 2);
-            _top = position.Y;
+            _centerX = position.X + (_mainWidth / 2);
+            _centerY = position.Y + (_mainHeight / 2);
         }
 
-        var anchor = new PointInt32(_gridCenterX, _top);
+        var anchor = new PointInt32(_centerX, _centerY);
         var work = GetWorkArea(anchor);
         if (work.Width <= 0 || work.Height <= 0)
         {
@@ -556,15 +556,27 @@ public sealed partial class OverlayWindow : Window
         // after dock/undock or while the overlay is still hidden.
         var scale = GetScaleForPoint(anchor);
         _mainWidth = (int)Math.Ceiling(main.Width * scale);
+        _mainHeight = Math.Min((int)Math.Ceiling(main.Height * scale), work.Height);
+
+        // Changing the rows or tile size in the settings adds height below, so the control you are
+        // clicking stays under the mouse.
+        var tilesHeight = (int)Math.Ceiling(MeasureTilesHeight() * scale);
+        if (_settingsOpen && _tilesHeight > 0)
+        {
+            _centerY += (tilesHeight - _tilesHeight) / 2;
+        }
+
+        _tilesHeight = tilesHeight;
 
         // Clamp so a bad DPI reading cannot create a tiny or huge window.
         // Keep the floor low so a 2–3 column grid can still hug the tiles.
         var pixelWidth = Math.Clamp((int)Math.Ceiling(width * scale), 80, work.Width);
         var pixelHeight = Math.Clamp((int)Math.Ceiling(height * scale), 120, work.Height);
         var (x, y) = OverlayMetrics.Place(
-            _gridCenterX,
-            _top,
+            _centerX,
+            _centerY,
             _mainWidth,
+            _mainHeight,
             pixelWidth,
             pixelHeight,
             (work.X, work.Y, work.Width, work.Height));
@@ -580,7 +592,6 @@ public sealed partial class OverlayWindow : Window
         var layout = _configService.GetLayout();
         var appearance = _configService.Config.Appearance ?? new AppearanceConfig();
         var tileSize = AppearanceConfig.NormalizeTileSize(appearance.TileSize);
-        var tilesHeight = OverlayMetrics.TilesHeight(Math.Max(1, layout.RowCount), tileSize);
         const int menuWidth = 8 + 32 + 4 + 32 + 8;
         var settingsHeight = 0.0;
         var settingsWidth = 0.0;
@@ -594,7 +605,15 @@ public sealed partial class OverlayWindow : Window
 
         var width = OverlayMetrics.WindowWidth(
             Math.Max(1, layout.ColumnCount), tileSize, menuWidth, (int)Math.Ceiling(settingsWidth));
-        return new Size(width, MenuHeight + settingsHeight + GridPadTop + tilesHeight + GridPadBottom);
+        return new Size(width, MenuHeight + settingsHeight + GridPadTop + MeasureTilesHeight() + GridPadBottom);
+    }
+
+    private int MeasureTilesHeight()
+    {
+        var appearance = _configService.Config.Appearance ?? new AppearanceConfig();
+        return OverlayMetrics.TilesHeight(
+            Math.Max(1, _configService.GetLayout().RowCount),
+            AppearanceConfig.NormalizeTileSize(appearance.TileSize));
     }
 
     private static RectInt32 GetWorkArea(PointInt32 point)
@@ -1508,6 +1527,7 @@ public sealed partial class OverlayWindow : Window
             OpacitySlider.Value = AppearanceConfig.NormalizeOpacity(appearance.Opacity);
             OpacityLabel.Text = $"Opacity: {AppearanceConfig.NormalizeOpacity(appearance.Opacity)}%";
             BlurBox.IsEnabled = appearance.Acrylic;
+            OpacitySlider.IsEnabled = appearance.Acrylic;
             BlurBox.SelectedIndex = AppearanceConfig.NormalizeAcrylicBlur(appearance.AcrylicBlur) == "soft" ? 1 : 0;
             OriginHint.Text = "Click a key to make it the top-left tile.";
             if (_settingsOpen)
