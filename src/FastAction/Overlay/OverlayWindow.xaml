@@ -255,12 +255,17 @@
                                         OnContent="On"
                                         Toggled="TileBackgroundSwitch_Toggled" />
                                 </StackPanel>
+                                <TextBlock
+                                    Grid.Row="2"
+                                    Grid.Column="1"
+                                    Grid.ColumnSpan="2"
+                                    Margin="0,0,0,8"
+                                    HorizontalAlignment="Right"
+                                    VerticalAlignment="Bottom"
+                                    Style="{StaticResource FieldLabelStyle}"
+                                    Text="Click a tile below to change it." />
                             </Grid>
                         </StackPanel>
-
-                        <Border Height="1" Background="{ThemeResource DividerStrokeColorDefaultBrush}" />
-
-                        <TextBlock Style="{StaticResource FieldLabelStyle}" Text="Click a tile below to change it." />
                     </StackPanel>
                 </Border>
 

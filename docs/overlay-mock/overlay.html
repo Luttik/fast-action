@@ -112,7 +112,7 @@
       margin-bottom: 10px;
     }
     .part { margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--stroke); }
-    .hint.last { margin-bottom: 0; }
+    .hint.last { grid-column: span 2; align-self: center; text-align: right; margin: 0; }
     .sizes { align-self: end; }
     .shortcut { display: flex; align-items: center; justify-content: space-between; }
     .shortcut-btn { padding: 7px 18px; border-radius: 4px; background: rgba(255,255,255,.08); font-size: 13px; }
@@ -340,9 +340,9 @@
           <div class="field"><label>Blur</label><select class="combo"><option>Standard</option></select></div>
           <div class="field"><label>Opacity: 80%</label><div class="slider"></div></div>
           <div class="field"><label>Tile background</label><div class="switch"><span class="knob"></span> On</div></div>
+          <div class="hint last">Click a tile below to change it.</div>
         </div>
       </div>
-      <div class="part hint last">Click a tile below to change it.</div>
     </div>
 
     <div class="grid" id="grid"></div>
