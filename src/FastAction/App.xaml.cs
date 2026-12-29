@@ -124,6 +124,7 @@ public partial class App : Application
         finally
         {
             await Task.Delay(200);
+            _overlayWindow?.HideOverlay();
             Exit();
         }
     }
@@ -151,6 +152,7 @@ public partial class App : Application
         finally
         {
             await Task.Delay(200);
+            _overlayWindow?.HideOverlay();
             Exit();
         }
     }
