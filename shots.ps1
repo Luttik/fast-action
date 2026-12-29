@@ -27,22 +27,26 @@ Add-Type -Name Dwm -Namespace N -MemberDefinition '[DllImport("dwmapi.dll")] pub
 Write-Output "INFO os $([Environment]::OSVersion.Version)"
 try { Set-DisplayResolution -Width 1920 -Height 1080 -Force } catch { Write-Output "INFO nores" }
 $w = Start-App; $w.Kill(); $w.WaitForExit()
+$p = Start-App
+[OverlayProbe]::PickTrayItem($p.Id, 1)
+foreach ($at in @(40,18),@(200,18),@(200,38),@(6,200),@(102,200)) {
+  $b = [OverlayProbe]::Bounds($p.Id)
+  [OverlayProbe]::Drag($b[0]+$at[0], $b[1]+$at[1], $b[0]+$at[0]-50, $b[1]+$at[1]-30)
+  Write-Output "INFO drag at $at : $b -> $([OverlayProbe]::Bounds($p.Id))"
+}
+[OverlayProbe]::Press(0xBF, $true); Write-Output "INFO settings $([OverlayProbe]::Bounds($p.Id))"
+$p.Kill(); $p.WaitForExit()
+(Get-Content $config -Raw) -replace "tileBackground: true","tileBackground: false" | Set-Content $config -Encoding utf8
+$i = 0
 foreach ($t in "light","dark") {
   (Get-Content $config -Raw) -replace "(?m)^(\s*)theme:.*$", "`$1theme: $t" | Set-Content $config -Encoding utf8
   $p = Start-App
-  [OverlayProbe]::PickTrayItem($p.Id, 1)
-  $b = [OverlayProbe]::Bounds($p.Id)
-  [OverlayProbe]::Drag($b[0]+40, $b[1]+18, $b[0]-160, $b[1]-262); Shot $p "$t-grid"
-  [OverlayProbe]::Press(0xBF, $true); Shot $p "$t-settings"
+  [OverlayProbe]::PickTrayItem($p.Id, 1); Shot $p "$t-grid"
+  [OverlayProbe]::Press(0xBF, $true)
   $b = [OverlayProbe]::Bounds($p.Id)
   [OverlayProbe]::Click($b[0]+[int]($b[2]/2)-130, $b[1]+$b[3]-160); Shot $p "$t-settings-editor"
-  [OverlayProbe]::Press(0x1B, $false); [OverlayProbe]::Press(0xBF, $false)
-  $b = [OverlayProbe]::Bounds($p.Id)
-  # right-click second row, first tile
-  [OverlayProbe]::SetCursorPos($b[0]+60, $b[1]+190); Start-Sleep 1
-  [N.Mouse]::mouse_event(8,0,0,0,[IntPtr]::Zero); [N.Mouse]::mouse_event(16,0,0,0,[IntPtr]::Zero); Start-Sleep 2
-  Shot $p "$t-editor"
   $p.Kill(); $p.WaitForExit()
+  (Get-Content $config -Raw) -replace "tileBackground: false","tileBackground: true" | Set-Content $config -Encoding utf8
 }
 $log = Join-Path $env:LOCALAPPDATA "FastAction\crash.log"; if (Test-Path $log) { Write-Output "INFO CRASH"; Get-Content $log | Select-Object -First 20 | ForEach-Object { "INFO $_" } }
 exit 0
