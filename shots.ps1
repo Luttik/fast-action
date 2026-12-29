@@ -29,12 +29,6 @@ try { Set-DisplayResolution -Width 1920 -Height 1080 -Force } catch { Write-Outp
 $w = Start-App; $w.Kill(); $w.WaitForExit()
 $p = Start-App
 [OverlayProbe]::PickTrayItem($p.Id, 1)
-foreach ($at in @(40,18),@(200,18),@(200,38),@(6,200),@(102,200)) {
-  $b = [OverlayProbe]::Bounds($p.Id)
-  [OverlayProbe]::Drag($b[0]+$at[0], $b[1]+$at[1], $b[0]+$at[0]-50, $b[1]+$at[1]-30)
-  Write-Output "INFO drag at $at : $b -> $([OverlayProbe]::Bounds($p.Id))"
-}
-[OverlayProbe]::Press(0xBF, $true); Write-Output "INFO settings $([OverlayProbe]::Bounds($p.Id))"
 $p.Kill(); $p.WaitForExit()
 (Get-Content $config -Raw) -replace "tileBackground: true","tileBackground: false" | Set-Content $config -Encoding utf8
 $i = 0
