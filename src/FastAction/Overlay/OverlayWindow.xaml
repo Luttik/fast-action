@@ -70,6 +70,7 @@
 
         <!-- Scrolls when settings and tiles together don't fit a small screen. -->
         <ScrollViewer
+            x:Name="MainScroller"
             Grid.Row="1"
             HorizontalScrollBarVisibility="Disabled"
             HorizontalScrollMode="Disabled"
@@ -91,7 +92,7 @@
                     BorderThickness="1"
                     CornerRadius="8"
                     Visibility="Collapsed">
-                    <StackPanel Spacing="16">
+                    <StackPanel x:Name="SettingsContent" Spacing="16">
                         <Grid ColumnSpacing="16">
                             <TextBlock
                                 VerticalAlignment="Center"
