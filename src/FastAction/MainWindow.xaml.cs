@@ -76,7 +76,8 @@ public sealed partial class MainWindow : Window
             Text = "Start with Windows",
             IsChecked = _configService.Config.RunOnStartup,
         };
-        _startupMenuItem.Command = CreateMenuCommand(ToggleStartup);
+        _startupMenuItem.Command = CreateMenuCommand(() =>
+            _ = ChangeStartupAsync(!_configService.Config.RunOnStartup));
         flyout.Items.Add(_startupMenuItem);
 
         flyout.Items.Add(new MenuFlyoutSeparator());
@@ -108,6 +109,25 @@ public sealed partial class MainWindow : Window
     {
         ApplyTrayIconForTheme(themeService.IsTaskbarDark);
         NativeMenuTheme.Apply(themeService.IsDark);
+    }
+
+    private async Task ChangeStartupAsync(bool enabled)
+    {
+        try
+        {
+            if (await StartupService.SetEnabledAsync(enabled) == enabled)
+            {
+                _configService.SetRunOnStartup(enabled);
+                _startupMenuItem?.IsChecked = enabled;
+                return;
+            }
+
+            ShowTrayFeedback("Windows is blocking this", "Change it in Windows Settings > Apps > Startup.");
+        }
+        catch (Exception ex)
+        {
+            ShowTrayFeedback("Couldn’t update startup setting", ex.Message);
+        }
     }
 
     private void ApplyTrayIconForTheme(bool isDark)
@@ -181,14 +201,6 @@ public sealed partial class MainWindow : Window
             }
         }));
 
-    private void ToggleStartup()
-    {
-        var enabled = !_configService.Config.RunOnStartup;
-        StartupService.SetEnabled(enabled);
-        _configService.SetRunOnStartup(enabled);
-        _startupMenuItem?.IsChecked = enabled;
-    }
-
     public void AttachOverlay(OverlayWindow overlay)
     {
         _overlay = overlay;
@@ -246,14 +258,14 @@ public sealed partial class MainWindow : Window
     /// exe path moved (rebuild) or the setting was edited outside the tray menu.</summary>
     public void InitializeStartup()
     {
-        ApplyStartupFromConfig();
+        _ = ApplyStartupFromConfigAsync();
         _configService.ConfigChanged += (_, _) =>
         {
-            DispatcherQueue.TryEnqueue(ApplyStartupFromConfig);
+            DispatcherQueue.TryEnqueue(() => _ = ApplyStartupFromConfigAsync());
         };
     }
 
-    private void ApplyStartupFromConfig()
+    private async Task ApplyStartupFromConfigAsync()
     {
         if (_configService.LoadError is not null)
         {
@@ -264,7 +276,8 @@ public sealed partial class MainWindow : Window
         var enabled = _configService.Config.RunOnStartup;
         try
         {
-            StartupService.SetEnabled(enabled);
+            // Can stay off in the Store build when the user disabled it in Windows Settings.
+            enabled = await StartupService.SetEnabledAsync(enabled);
         }
         catch (Exception ex)
         {

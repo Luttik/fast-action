@@ -65,7 +65,7 @@ Left-click the tray icon to open the overlay. Right-click it for the menu. Both 
 
 - **Open overlay** — show the root grid
 - **Settings** — show the overlay with the layout/appearance pane open
-- **Open config folder** — `%LOCALAPPDATA%\FastAction`
+- **Open config folder** — `%LOCALAPPDATA%\FastAction` (the Store version uses its own app data folder)
 - **Reload config** — re-read `config.yaml`
 - **Start with Windows** — toggle launching automatically at sign-in (checked by default)
 - **Exit**
@@ -234,16 +234,21 @@ The installer ships unsigned today. Two low/no-cost options to reduce SmartScree
 
 Neither is required for WinGet distribution to work.
 
-### Microsoft Store (future work)
+### Microsoft Store
 
-The project already ships Store-ready assets (`Package.appxmanifest`, `StoreLogo.png`, tile logos) with a placeholder identity, but nothing is wired up yet. Getting there requires steps only the account owner can do:
+[.github/workflows/store-package.yml](.github/workflows/store-package.yml) builds an MSIX package for x64 and ARM64 on every PR, and with each release tag. You don't need a certificate: Microsoft [signs MSIX packages](https://learn.microsoft.com/en-us/windows/apps/package-and-deploy/code-signing-options) after certification.
 
-1. Create a [Microsoft Partner Center](https://partner.microsoft.com/dashboard) developer account (one-time fee + identity verification).
-2. Reserve the app name to get a real `Package/Identity/Name` and `Publisher` — update `Package.appxmanifest` with those values.
-3. Register an Azure AD app associated with the Partner Center account to get submission-API credentials (tenant ID, client ID, client secret).
-4. Add a CD job that builds an MSIX/MSIX bundle (`-p:WindowsPackageType=MSIX`) and submits it via the Microsoft Store submission API/CLI.
+The Store build differs from the installer build in two ways: launch at sign-in uses a Windows startup task, and `config.yaml` lives in the app's own data folder. On its first launch it copies an existing config from `%LOCALAPPDATA%\FastAction`.
 
-Once published, `winget` also picks up the Store listing automatically via its `msstore` source — no extra WinGet-side work needed for that path.
+To publish the first version:
+
+1. Register at [Partner Center](https://developer.microsoft.com/en-us/store/register) and reserve the name "Fast Actions" ("Fast Action" was taken).
+2. Copy the three values from **Product identity** into repository variables (Settings > Secrets and variables > Actions > Variables): `STORE_IDENTITY_NAME`, `STORE_PUBLISHER` (starts with `CN=`) and `STORE_PUBLISHER_DISPLAY_NAME`.
+3. Run the **Store package** workflow on a release tag and download the packages.
+4. Upload both to a new submission. Use [PRIVACY.md](PRIVACY.md) as the privacy policy URL.
+5. Explain `runFullTrust`, for example: "Fast Actions is a desktop (Win32) launcher. It needs full trust to register a global keyboard shortcut and to start the programs the user configures."
+
+Later versions can be submitted from CI once the first one is live.
 
 ## Development
 

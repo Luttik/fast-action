@@ -52,6 +52,11 @@ public partial class App : Application
 
         try
         {
+            if (AppPaths.IsPackaged)
+            {
+                ConfigMigration.CopyIfMissing(AppPaths.UnpackagedDataDirectory, AppPaths.DataDirectory);
+            }
+
             _configService = new ConfigService(AppPaths.DataDirectory);
             _configService.Initialize();
 
