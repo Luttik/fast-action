@@ -261,7 +261,8 @@ public sealed class ConfigService : IDisposable
         int? cornerRadius = null,
         bool? acrylic = null,
         int? opacity = null,
-        string? acrylicBlur = null)
+        string? acrylicBlur = null,
+        bool? tileBackground = null)
     {
         lock (_lock)
         {
@@ -294,6 +295,11 @@ public sealed class ConfigService : IDisposable
             if (acrylicBlur is not null)
             {
                 _config.Appearance.AcrylicBlur = AppearanceConfig.NormalizeAcrylicBlur(acrylicBlur);
+            }
+
+            if (tileBackground is not null)
+            {
+                _config.Appearance.TileBackground = tileBackground.Value;
             }
 
             SaveUnlocked();

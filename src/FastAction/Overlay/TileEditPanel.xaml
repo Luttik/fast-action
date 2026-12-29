@@ -81,7 +81,7 @@
                     <x:String>SVG file</x:String>
                 </ComboBox>
 
-                <Grid ColumnSpacing="8">
+                <Grid>
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="*" />
                         <ColumnDefinition Width="Auto" />
@@ -94,7 +94,7 @@
                     <Button
                         x:Name="BrowseButton"
                         Grid.Column="1"
-                        Margin="0,26,0,0"
+                        Margin="8,26,0,0"
                         Click="BrowseButton_Click"
                         Content="Browse…"
                         Visibility="Collapsed" />
