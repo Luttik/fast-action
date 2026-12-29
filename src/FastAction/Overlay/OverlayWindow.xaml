@@ -3,11 +3,20 @@
     x:Class="FastAction.Overlay.OverlayWindow"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-    Title="Fast Action">
+    Title="Fast Actions">
     <Grid
         x:Name="RootGrid"
         Background="Transparent"
-        IsTabStop="True">
+        IsTabStop="True"
+        KeyboardAcceleratorPlacementMode="Hidden">
+        <Grid.Resources>
+            <Style
+                x:Key="FieldLabelStyle"
+                BasedOn="{StaticResource CaptionTextBlockStyle}"
+                TargetType="TextBlock">
+                <Setter Property="Foreground" Value="{ThemeResource TextFillColorSecondaryBrush}" />
+            </Style>
+        </Grid.Resources>
         <Grid.KeyboardAccelerators>
             <!-- Fire even when a tile Button has focus. -->
             <KeyboardAccelerator
@@ -16,17 +25,17 @@
         </Grid.KeyboardAccelerators>
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
-            <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="*" />
+            <ColumnDefinition Width="Auto" />
+        </Grid.ColumnDefinitions>
 
         <Grid
             x:Name="MenuRow"
+            Grid.ColumnSpan="2"
             Padding="8,4,8,0">
-            <MenuBar
-                x:Name="OverlayMenu"
-                HorizontalAlignment="Left"
-                VerticalAlignment="Center" />
             <StackPanel
                 HorizontalAlignment="Right"
                 VerticalAlignment="Center"
@@ -34,15 +43,21 @@
                 Spacing="4">
                 <Button
                     x:Name="SettingsToggleButton"
+                    Background="Transparent"
+                    BorderThickness="0"
+                    AutomationProperties.Name="Settings"
                     Width="32"
                     Height="28"
                     Padding="0"
                     Click="SettingsToggleButton_Click"
-                    ToolTipService.ToolTip="Settings">
+                    ToolTipService.ToolTip="Settings (?)">
                     <FontIcon FontSize="12" Glyph="&#xE713;" />
                 </Button>
                 <Button
                     x:Name="CloseOverlayButton"
+                    Background="Transparent"
+                    BorderThickness="0"
+                    AutomationProperties.Name="Close"
                     Width="32"
                     Height="28"
                     Padding="0"
@@ -53,160 +68,259 @@
             </StackPanel>
         </Grid>
 
-        <Border
-            x:Name="SettingsPane"
+        <!-- Scrolls when settings and tiles together don't fit a small screen. -->
+        <ScrollViewer
             Grid.Row="1"
-            Margin="12,8,12,0"
-            Padding="12"
-            Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
-            BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
-            BorderThickness="1"
-            CornerRadius="8"
-            Visibility="Collapsed">
-            <StackPanel Spacing="12">
-                <Grid ColumnSpacing="16">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*" />
-                        <ColumnDefinition Width="Auto" />
-                    </Grid.ColumnDefinitions>
+            HorizontalScrollBarVisibility="Disabled"
+            HorizontalScrollMode="Disabled"
+            IsTabStop="False"
+            VerticalScrollBarVisibility="Auto">
+            <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
+                </Grid.RowDefinitions>
 
-                    <StackPanel Spacing="8">
-                        <TextBlock
-                            Style="{StaticResource CaptionTextBlockStyle}"
-                            Text="Start at" />
-                        <TextBlock
-                            x:Name="OriginHint"
-                            FontSize="11"
-                            Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-                            Text="Click a key to set the top-left of the grid." />
-                        <StackPanel
-                            x:Name="OriginPickerHost"
-                            Spacing="3" />
-                    </StackPanel>
+                <!-- Opaque on purpose: a see-through card over acrylic shows a diagonal seam on some GPUs. -->
+                <Border
+                    x:Name="SettingsPane"
+                    Margin="12,8,12,0"
+                    Padding="16"
+                    Background="{ThemeResource SolidBackgroundFillColorQuarternaryBrush}"
+                    BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}"
+                    BorderThickness="1"
+                    CornerRadius="8"
+                    Visibility="Collapsed">
+                    <StackPanel Spacing="16">
+                        <Grid ColumnSpacing="16">
+                            <TextBlock
+                                VerticalAlignment="Center"
+                                Style="{StaticResource BodyStrongTextBlockStyle}"
+                                Text="Open shortcut" />
+                            <Button
+                                x:Name="RecordOpenHotkeyButton"
+                                MinWidth="168"
+                                HorizontalAlignment="Right"
+                                AutomationProperties.Name="Change the shortcut that opens Fast Actions"
+                                Click="RecordOpenHotkeyButton_Click"
+                                ToolTipService.ToolTip="Click, then press the new shortcut" />
+                        </Grid>
 
-                    <StackPanel
-                        Grid.Column="1"
-                        MinWidth="168"
-                        Spacing="10">
-                        <TextBlock
-                            Style="{StaticResource CaptionTextBlockStyle}"
-                            Text="Matrix size" />
-                        <NumberBox
-                            x:Name="ColumnsBox"
-                            Header="Columns"
-                            LargeChange="1"
-                            Maximum="10"
-                            Minimum="1"
-                            SmallChange="1"
-                            SpinButtonPlacementMode="Inline"
-                            ValueChanged="SizeBox_ValueChanged" />
-                        <NumberBox
-                            x:Name="RowsBox"
-                            Header="Rows"
-                            LargeChange="1"
-                            Maximum="4"
-                            Minimum="1"
-                            SmallChange="1"
-                            SpinButtonPlacementMode="Inline"
-                            ValueChanged="SizeBox_ValueChanged" />
-                    </StackPanel>
-                </Grid>
+                        <Border Height="1" Background="{ThemeResource DividerStrokeColorDefaultBrush}" />
 
-                <MenuFlyoutSeparator />
+                        <Grid ColumnSpacing="24">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
 
-                <TextBlock
-                    Style="{StaticResource CaptionTextBlockStyle}"
-                    Text="Appearance" />
-                <Grid ColumnSpacing="16" RowSpacing="8">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*" />
-                        <ColumnDefinition Width="*" />
-                        <ColumnDefinition Width="*" />
-                    </Grid.ColumnDefinitions>
-                    <StackPanel Spacing="4">
-                        <TextBlock FontSize="11" Text="Theme" />
-                        <ComboBox
-                            x:Name="ThemeBox"
-                            HorizontalAlignment="Stretch"
-                            SelectionChanged="AppearanceCombo_SelectionChanged">
-                            <x:String>System</x:String>
-                            <x:String>Light</x:String>
-                            <x:String>Dark</x:String>
-                        </ComboBox>
-                    </StackPanel>
-                    <StackPanel Grid.Column="1" Spacing="4">
-                        <TextBlock FontSize="11" Text="Tiles" />
-                        <ComboBox
-                            x:Name="TileSizeBox"
-                            HorizontalAlignment="Stretch"
-                            SelectionChanged="AppearanceCombo_SelectionChanged">
-                            <x:String>Compact</x:String>
-                            <x:String>Default</x:String>
-                            <x:String>Large</x:String>
-                        </ComboBox>
-                    </StackPanel>
-                    <StackPanel Grid.Column="2" Spacing="4">
-                        <TextBlock FontSize="11" Text="Corners" />
-                        <ComboBox
-                            x:Name="CornerBox"
-                            HorizontalAlignment="Stretch"
-                            SelectionChanged="AppearanceCombo_SelectionChanged">
-                            <x:String>Sharp</x:String>
-                            <x:String>Rounded</x:String>
-                            <x:String>Pill</x:String>
-                        </ComboBox>
-                    </StackPanel>
-                </Grid>
+                            <StackPanel Spacing="8">
+                                <TextBlock Style="{StaticResource BodyStrongTextBlockStyle}" Text="Grid" />
+                                <TextBlock x:Name="OriginHint" Style="{StaticResource FieldLabelStyle}" />
+                                <StackPanel x:Name="OriginPickerHost" Spacing="3" />
+                            </StackPanel>
 
-                <Grid ColumnSpacing="16" RowSpacing="8">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*" />
-                        <ColumnDefinition Width="*" />
-                    </Grid.ColumnDefinitions>
-                    <StackPanel Spacing="6">
-                        <ToggleSwitch
-                            x:Name="AcrylicSwitch"
-                            Header="Acrylic"
-                            OffContent="Off"
-                            OnContent="On"
-                            Toggled="AcrylicSwitch_Toggled" />
-                        <TextBlock x:Name="OpacityLabel" FontSize="11" Text="Opacity" />
-                        <Slider
-                            x:Name="OpacitySlider"
-                            Maximum="100"
-                            Minimum="20"
-                            StepFrequency="1"
-                            TickFrequency="10"
-                            ValueChanged="OpacitySlider_ValueChanged" />
-                    </StackPanel>
-                    <StackPanel Grid.Column="1" Spacing="4">
-                        <TextBlock FontSize="11" Text="Blur" />
-                        <ComboBox
-                            x:Name="BlurBox"
-                            HorizontalAlignment="Stretch"
-                            SelectionChanged="AppearanceCombo_SelectionChanged">
-                            <x:String>Standard</x:String>
-                            <x:String>Soft</x:String>
-                        </ComboBox>
-                    </StackPanel>
-                </Grid>
-            </StackPanel>
-        </Border>
+                            <StackPanel
+                                Grid.Column="1"
+                                MinWidth="152"
+                                VerticalAlignment="Bottom"
+                                Spacing="4">
+                                <TextBlock Style="{StaticResource FieldLabelStyle}" Text="Columns" />
+                                <NumberBox
+                                    x:Name="ColumnsBox"
+                                    AutomationProperties.Name="Columns"
+                                    LargeChange="1"
+                                    Maximum="10"
+                                    Minimum="1"
+                                    SmallChange="1"
+                                    SpinButtonPlacementMode="Inline"
+                                    ValueChanged="SizeBox_ValueChanged" />
+                                <TextBlock
+                                    Margin="0,8,0,0"
+                                    Style="{StaticResource FieldLabelStyle}"
+                                    Text="Rows" />
+                                <NumberBox
+                                    x:Name="RowsBox"
+                                    AutomationProperties.Name="Rows"
+                                    LargeChange="1"
+                                    Maximum="4"
+                                    Minimum="1"
+                                    SmallChange="1"
+                                    SpinButtonPlacementMode="Inline"
+                                    ValueChanged="SizeBox_ValueChanged" />
+                            </StackPanel>
+                        </Grid>
 
-        <StackPanel
-            x:Name="RowsHost"
-            Grid.Row="2"
-            Margin="12,12,12,16"
-            HorizontalAlignment="Center"
-            VerticalAlignment="Center"
-            Spacing="8" />
+                        <Border Height="1" Background="{ThemeResource DividerStrokeColorDefaultBrush}" />
 
-        <InfoBar
-            x:Name="StatusBar"
-            Grid.Row="2"
+                        <StackPanel Spacing="8">
+                            <TextBlock Style="{StaticResource BodyStrongTextBlockStyle}" Text="Appearance" />
+                            <Grid ColumnSpacing="16" RowSpacing="12">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
+                                </Grid.RowDefinitions>
+
+                                <StackPanel Spacing="4">
+                                    <TextBlock Style="{StaticResource FieldLabelStyle}" Text="Theme" />
+                                    <ComboBox
+                                        x:Name="ThemeBox"
+                                        HorizontalAlignment="Stretch"
+                                        AutomationProperties.Name="Theme"
+                                        SelectionChanged="AppearanceCombo_SelectionChanged">
+                                        <x:String>System</x:String>
+                                        <x:String>Light</x:String>
+                                        <x:String>Dark</x:String>
+                                    </ComboBox>
+                                </StackPanel>
+                                <StackPanel Grid.Column="1" Spacing="4">
+                                    <TextBlock Style="{StaticResource FieldLabelStyle}" Text="Tile size" />
+                                    <ComboBox
+                                        x:Name="TileSizeBox"
+                                        HorizontalAlignment="Stretch"
+                                        AutomationProperties.Name="Tile size"
+                                        SelectionChanged="AppearanceCombo_SelectionChanged">
+                                        <x:String>Compact</x:String>
+                                        <x:String>Default</x:String>
+                                        <x:String>Large</x:String>
+                                    </ComboBox>
+                                </StackPanel>
+                                <StackPanel Grid.Column="2" Spacing="4">
+                                    <TextBlock Style="{StaticResource FieldLabelStyle}" Text="Tile corners" />
+                                    <ComboBox
+                                        x:Name="CornerBox"
+                                        HorizontalAlignment="Stretch"
+                                        AutomationProperties.Name="Tile corners"
+                                        SelectionChanged="AppearanceCombo_SelectionChanged">
+                                        <x:String>Sharp</x:String>
+                                        <x:String>Rounded</x:String>
+                                        <x:String>Pill</x:String>
+                                    </ComboBox>
+                                </StackPanel>
+
+                                <StackPanel Grid.Row="1" Spacing="4">
+                                    <TextBlock Style="{StaticResource FieldLabelStyle}" Text="Acrylic background" />
+                                    <ToggleSwitch
+                                        x:Name="AcrylicSwitch"
+                                        MinWidth="0"
+                                        AutomationProperties.Name="Acrylic background"
+                                        OffContent="Off"
+                                        OnContent="On"
+                                        Toggled="AcrylicSwitch_Toggled" />
+                                </StackPanel>
+                                <StackPanel
+                                    Grid.Row="1"
+                                    Grid.Column="1"
+                                    Spacing="4">
+                                    <TextBlock Style="{StaticResource FieldLabelStyle}" Text="Blur" />
+                                    <ComboBox
+                                        x:Name="BlurBox"
+                                        HorizontalAlignment="Stretch"
+                                        AutomationProperties.Name="Blur"
+                                        SelectionChanged="AppearanceCombo_SelectionChanged">
+                                        <x:String>Standard</x:String>
+                                        <x:String>Soft</x:String>
+                                    </ComboBox>
+                                </StackPanel>
+                                <StackPanel
+                                    Grid.Row="1"
+                                    Grid.Column="2"
+                                    Spacing="4">
+                                    <TextBlock
+                                        x:Name="OpacityLabel"
+                                        Style="{StaticResource FieldLabelStyle}"
+                                        Text="Opacity" />
+                                    <Slider
+                                        x:Name="OpacitySlider"
+                                        AutomationProperties.Name="Opacity"
+                                        Maximum="100"
+                                        Minimum="20"
+                                        StepFrequency="1"
+                                        ValueChanged="OpacitySlider_ValueChanged" />
+                                </StackPanel>
+
+                                <StackPanel Grid.Row="2" Spacing="4">
+                                    <TextBlock Style="{StaticResource FieldLabelStyle}" Text="Tile background" />
+                                    <ToggleSwitch
+                                        x:Name="TileBackgroundSwitch"
+                                        MinWidth="0"
+                                        AutomationProperties.Name="Tile background"
+                                        OffContent="Off"
+                                        OnContent="On"
+                                        Toggled="TileBackgroundSwitch_Toggled" />
+                                </StackPanel>
+                                <TextBlock
+                                    Grid.Row="2"
+                                    Grid.Column="1"
+                                    Grid.ColumnSpan="2"
+                                    Margin="0,0,0,8"
+                                    HorizontalAlignment="Right"
+                                    VerticalAlignment="Bottom"
+                                    Style="{StaticResource FieldLabelStyle}"
+                                    Text="Click a tile below to change it." />
+                            </Grid>
+                        </StackPanel>
+                    </StackPanel>
+                </Border>
+
+                <StackPanel
+                    x:Name="RowsHost"
+                    Grid.Row="1"
+                    Margin="12,12,12,16"
+                    HorizontalAlignment="Center"
+                    VerticalAlignment="Top"
+                    Spacing="8">
+                    <StackPanel.Resources>
+                        <!-- Tiles: a faint fill, so the grid reads as a set of buttons. -->
+                        <ResourceDictionary>
+                            <ResourceDictionary.ThemeDictionaries>
+                                <ResourceDictionary x:Key="Dark">
+                                    <SolidColorBrush x:Key="ButtonBackground" Color="#0AFFFFFF" />
+                                    <SolidColorBrush x:Key="ButtonBackgroundPointerOver" Color="#1CFFFFFF" />
+                                    <SolidColorBrush x:Key="ButtonBackgroundPressed" Color="#12FFFFFF" />
+                                    <SolidColorBrush x:Key="ButtonBorderBrush" Color="#0AFFFFFF" />
+                                    <SolidColorBrush x:Key="ButtonBorderBrushPointerOver" Color="#14FFFFFF" />
+                                    <SolidColorBrush x:Key="ButtonBorderBrushPressed" Color="#0AFFFFFF" />
+                                </ResourceDictionary>
+                                <ResourceDictionary x:Key="Light">
+                                    <SolidColorBrush x:Key="ButtonBackground" Color="#73FFFFFF" />
+                                    <SolidColorBrush x:Key="ButtonBackgroundPointerOver" Color="#E6FFFFFF" />
+                                    <SolidColorBrush x:Key="ButtonBackgroundPressed" Color="#0A000000" />
+                                    <SolidColorBrush x:Key="ButtonBorderBrush" Color="#0A000000" />
+                                    <SolidColorBrush x:Key="ButtonBorderBrushPointerOver" Color="#1A000000" />
+                                    <SolidColorBrush x:Key="ButtonBorderBrushPressed" Color="#0F000000" />
+                                </ResourceDictionary>
+                                <ResourceDictionary x:Key="HighContrast" />
+                            </ResourceDictionary.ThemeDictionaries>
+                        </ResourceDictionary>
+                    </StackPanel.Resources>
+                </StackPanel>
+            </Grid>
+        </ScrollViewer>
+
+        <Border
+            x:Name="EditorHost"
+            Grid.Row="1"
+            Grid.Column="1"
+            Visibility="Collapsed" />
+
+        <!-- InfoBar colours are see-through; the backing keeps the text readable over the tiles. -->
+        <Border
+            Grid.Row="1"
             Margin="12,0,12,12"
             VerticalAlignment="Bottom"
-            IsClosable="True"
-            IsOpen="False" />
+            Background="{ThemeResource SolidBackgroundFillColorQuarternaryBrush}"
+            CornerRadius="4">
+            <InfoBar
+                x:Name="StatusBar"
+                IsClosable="True"
+                IsOpen="False" />
+        </Border>
     </Grid>
 </Window>

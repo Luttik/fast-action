@@ -2,18 +2,19 @@ using FastAction.Models;
 using FastAction.Services;
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.Windows.Storage.Pickers;
-using Windows.Foundation;
-using Windows.Graphics;
 using Windows.UI;
-using WinRT.Interop;
 
 namespace FastAction.Overlay;
 
-public sealed partial class TileEditWindow : Window
+public sealed partial class TileEditPanel : UserControl
 {
+    private static readonly string[] IconTypes = ["lucide", "app", "svg"];
+    private static readonly string[] ActionTypes = ["shell", "grid", "hotkey"];
+
     public enum EditResult
     {
         Cancel,
@@ -24,38 +25,44 @@ public sealed partial class TileEditWindow : Window
     private readonly IconResolver _iconResolver;
     private readonly string _key;
     private readonly bool _canClear;
-    private readonly TaskCompletionSource<(EditResult Result, ActionItemConfig? Item)> _completion;
+    private readonly AppWindow _appWindow;
     private readonly DispatcherTimer _previewTimer;
-    private readonly TypedEventHandler<object, WindowActivatedEventArgs> _activatedHandler;
     private readonly HotkeyCapture _hotkeyCapture;
-    private bool _completed;
     private bool _isClosed;
+    private bool _isBrowsing;
     private bool _suppressPreview;
     private int _previewGeneration;
     private HotkeyConfig? _recordedHotkey;
     private string _lucideColor = LucidePalette.Auto;
 
-    private TileEditWindow(
+    private readonly bool _dark;
+
+    /// <summary>The user is done. The owner closes the panel.</summary>
+    public event Action<EditResult, ActionItemConfig?>? Finished;
+
+    /// <summary>Other fields are shown, so the panel may need another height.</summary>
+    public event Action? FieldsChanged;
+
+    public TileEditPanel(
         IconResolver iconResolver,
+        bool dark,
         string key,
         ActionItemConfig? existing,
-        TaskCompletionSource<(EditResult Result, ActionItemConfig? Item)> completion)
+        AppWindow appWindow)
     {
         _iconResolver = iconResolver;
+        _dark = dark;
         _key = key;
         _canClear = existing is not null;
-        _completion = completion;
-        _activatedHandler = (_, _) => ApplySystemTheme();
+        _appWindow = appWindow;
         _hotkeyCapture = new HotkeyCapture(Microsoft.UI.Dispatching.DispatcherQueue.GetForCurrentThread());
         _hotkeyCapture.Captured += OnHotkeyCaptured;
         _hotkeyCapture.Cancelled += OnHotkeyCaptureCancelled;
 
         InitializeComponent();
-        ConfigureWindow();
-        ApplySystemTheme();
 
         _previewTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(180) };
-        _previewTimer.Tick += async (_, _) =>
+        _previewTimer.Tick += (_, _) =>
         {
             _previewTimer.Stop();
             if (_isClosed)
@@ -63,117 +70,38 @@ public sealed partial class TileEditWindow : Window
                 return;
             }
 
-            await RefreshPreviewAsync();
+            _ = RefreshPreviewAsync();
         };
 
         Populate(existing);
 
-        Closed += OnClosed;
-        Activated += _activatedHandler;
-
         _ = RefreshPreviewAsync();
     }
 
-    public static Task<(EditResult Result, ActionItemConfig? Item)> ShowAsync(
-        IconResolver iconResolver,
-        string key,
-        ActionItemConfig? existing,
-        PointInt32? nearPoint = null,
-        Action<TileEditWindow>? onReady = null)
-    {
-        // Must NOT use RunContinuationsAsynchronously: the overlay awaits this and
-        // then mutates WinUI controls, which requires the UI dispatcher thread.
-        var completion = new TaskCompletionSource<(EditResult, ActionItemConfig?)>();
+    private string SelectedIconType => IconTypes[Math.Max(0, IconTypeBox.SelectedIndex)];
 
-        var window = new TileEditWindow(iconResolver, key, existing, completion);
-        window.PositionNear(nearPoint);
-        onReady?.Invoke(window);
-        window.Activate();
-        return completion.Task;
-    }
+    private string SelectedActionType => ActionTypes[Math.Max(0, ActionTypeBox.SelectedIndex)];
 
-    /// <summary>Test helper: build current form values and save.</summary>
-    public void CommitSaveForTest()
-    {
-        Complete(EditResult.Saved, BuildItem());
-    }
+    public string Key => _key;
 
-    private void ConfigureWindow()
-    {
-        ExtendsContentIntoTitleBar = false;
-        var presenter = OverlappedPresenter.Create();
-        presenter.IsResizable = true;
-        presenter.IsMaximizable = false;
-        presenter.IsMinimizable = false;
-        presenter.IsAlwaysOnTop = true;
-        AppWindow.SetPresenter(presenter);
-        AppWindow.IsShownInSwitchers = true;
-        AppWindow.Title = _canClear ? "Edit action" : "Add action";
+    public bool IsBrowsing => _isBrowsing;
 
-        try
-        {
-            AppWindow.SetIcon(Path.Combine(AppContext.BaseDirectory, "Assets", "AppIcon.ico"));
-        }
-        catch
-        {
-            // Optional.
-        }
+    public void FocusFirstField() => NameBox.Focus(FocusState.Programmatic);
 
-        // ~DIP size; Resize uses physical pixels — convert via DPI after show.
-        ResizeDips(440, 620);
-    }
-
-    private void PositionNear(PointInt32? nearPoint)
-    {
-        ResizeDips(440, 620);
-        if (nearPoint is null)
-        {
-            return;
-        }
-
-        var size = AppWindow.Size;
-        AppWindow.Move(new PointInt32(
-            nearPoint.Value.X + 24,
-            Math.Max(24, nearPoint.Value.Y - (size.Height / 4))));
-    }
-
-    private void ResizeDips(int widthDip, int heightDip)
-    {
-        var hwnd = WindowNative.GetWindowHandle(this);
-        var dpi = GetDpiForWindow(hwnd);
-        var scale = dpi / 96.0;
-        AppWindow.Resize(new SizeInt32(
-            (int)Math.Round(widthDip * scale),
-            (int)Math.Round(heightDip * scale)));
-    }
-
-    private void ApplySystemTheme()
+    /// <summary>Stops timers and keyboard hooks. The panel can't be used after this.</summary>
+    public void Close()
     {
         if (_isClosed)
         {
             return;
         }
 
-        FrameworkElement? root;
-        try
-        {
-            root = Content as FrameworkElement;
-        }
-        catch (Exception)
-        {
-            // Window may already be closed when Activated fires during teardown.
-            return;
-        }
-
-        if (root is null)
-        {
-            return;
-        }
-
-        var settings = new Windows.UI.ViewManagement.UISettings();
-        var background = settings.GetColorValue(Windows.UI.ViewManagement.UIColorType.Background);
-        var isDark = background.R < 128 && background.G < 128 && background.B < 128;
-        root.RequestedTheme = isDark ? ElementTheme.Dark : ElementTheme.Light;
+        _isClosed = true;
+        _previewTimer.Stop();
+        _previewGeneration++;
+        _hotkeyCapture.Captured -= OnHotkeyCaptured;
+        _hotkeyCapture.Cancelled -= OnHotkeyCaptureCancelled;
+        _hotkeyCapture.Dispose();
     }
 
     private void Populate(ActionItemConfig? existing)
@@ -187,7 +115,7 @@ public sealed partial class TileEditWindow : Window
             NameBox.Text = existing?.Name ?? string.Empty;
 
             var iconType = existing?.Icon.Type?.ToLowerInvariant() ?? "lucide";
-            IconTypeBox.SelectedItem = iconType;
+            IconTypeBox.SelectedIndex = Math.Max(0, Array.IndexOf(IconTypes, iconType));
             IconValueBox.Text = iconType is "app" or "svg"
                 ? existing?.Icon.Path ?? string.Empty
                 : existing?.Icon.Name ?? "circle";
@@ -195,7 +123,7 @@ public sealed partial class TileEditWindow : Window
             BuildLucideColorSwatches();
 
             var actionType = existing?.Action.Type?.ToLowerInvariant() ?? "shell";
-            ActionTypeBox.SelectedItem = actionType;
+            ActionTypeBox.SelectedIndex = Math.Max(0, Array.IndexOf(ActionTypes, actionType));
             if (string.Equals(actionType, "grid", StringComparison.OrdinalIgnoreCase))
             {
                 _recordedHotkey = null;
@@ -210,7 +138,7 @@ public sealed partial class TileEditWindow : Window
                     Key = existing?.Action.Key ?? string.Empty,
                     Modifiers = existing?.Action.Modifiers?.ToList() ?? [],
                 };
-                HotkeyChordBox.Text = HotkeyCapture.FormatChord(_recordedHotkey);
+                HotkeyChordBox.Text = HotkeyChord.Format(_recordedHotkey);
                 CommandBox.Text = string.Empty;
                 ArgsBox.Text = string.Empty;
             }
@@ -219,9 +147,7 @@ public sealed partial class TileEditWindow : Window
                 _recordedHotkey = null;
                 HotkeyChordBox.Text = string.Empty;
                 CommandBox.Text = existing?.Action.Command ?? string.Empty;
-                ArgsBox.Text = existing?.Action.Args is { Count: > 0 }
-                    ? string.Join(' ', existing.Action.Args)
-                    : string.Empty;
+                ArgsBox.Text = CommandLineArgs.Join(existing?.Action.Args);
             }
 
             CwdBox.Text = existing?.Action.WorkingDirectory ?? string.Empty;
@@ -239,7 +165,7 @@ public sealed partial class TileEditWindow : Window
 
     private void SyncActionFields()
     {
-        var actionType = (ActionTypeBox.SelectedItem as string ?? "shell").ToLowerInvariant();
+        var actionType = SelectedActionType;
         if (actionType != "hotkey")
         {
             StopHotkeyCapture();
@@ -267,8 +193,8 @@ public sealed partial class TileEditWindow : Window
                 CommandBox.Visibility = Visibility.Visible;
                 CommandBox.Header = "Command";
                 CommandBox.PlaceholderText = "wt.exe · cursor · https://…";
-                ArgsBox.Header = "Args (space-separated, optional)";
-                ArgsBox.PlaceholderText = @"C:\workspace";
+                ArgsBox.Header = "Arguments (optional, quote values with spaces)";
+                ArgsBox.PlaceholderText = "\"C:\\My folder\" --flag";
                 ArgsBox.Visibility = Visibility.Visible;
                 CwdBox.Visibility = Visibility.Visible;
                 break;
@@ -303,7 +229,7 @@ public sealed partial class TileEditWindow : Window
         }
 
         _recordedHotkey = config;
-        HotkeyChordBox.Text = HotkeyCapture.FormatChord(config);
+        HotkeyChordBox.Text = HotkeyChord.Format(config);
         UpdateRecordButtonUi();
     }
 
@@ -350,7 +276,7 @@ public sealed partial class TileEditWindow : Window
 
     private void SyncBrowseVisibility()
     {
-        var type = (IconTypeBox.SelectedItem as string ?? "lucide").ToLowerInvariant();
+        var type = SelectedIconType;
         BrowseButton.Visibility = type is "app" or "svg" ? Visibility.Visible : Visibility.Collapsed;
         LucideColorPanel.Visibility = type == "lucide" ? Visibility.Visible : Visibility.Collapsed;
         IconValueBox.Header = type switch
@@ -370,11 +296,13 @@ public sealed partial class TileEditWindow : Window
     private void ActionTypeBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
         SyncActionFields();
+        FieldsChanged?.Invoke();
     }
 
     private void IconTypeBox_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
         SyncBrowseVisibility();
+        FieldsChanged?.Invoke();
         SchedulePreviewRefresh();
     }
 
@@ -431,7 +359,7 @@ public sealed partial class TileEditWindow : Window
 
     private IconConfig BuildIconConfig()
     {
-        var iconType = (IconTypeBox.SelectedItem as string ?? "lucide").Trim().ToLowerInvariant();
+        var iconType = SelectedIconType;
         var iconValue = IconValueBox.Text.Trim();
         return new IconConfig
         {
@@ -450,9 +378,7 @@ public sealed partial class TileEditWindow : Window
         var selected = LucidePalette.Swatches.FirstOrDefault(s => s.Id == _lucideColor)
             ?? LucidePalette.Swatches[0];
         LucideColorValue.Text = selected.Label;
-        var autoHex = (Content as FrameworkElement)?.ActualTheme == ElementTheme.Light
-            ? "#2B2B2B"
-            : "#F2F2F2";
+        var autoHex = _dark ? "#F2F2F2" : "#2B2B2B";
 
         foreach (var swatch in LucidePalette.Swatches)
         {
@@ -478,6 +404,7 @@ public sealed partial class TileEditWindow : Window
                         : Color.FromArgb(80, 255, 255, 255)),
             };
             ToolTipService.SetToolTip(button, swatch.Label);
+            AutomationProperties.SetName(button, $"Icon color {swatch.Label}");
             button.Click += (_, _) =>
             {
                 _lucideColor = captured.Id;
@@ -488,24 +415,27 @@ public sealed partial class TileEditWindow : Window
         }
     }
 
-    private async void BrowseButton_Click(object sender, RoutedEventArgs e)
+    private void BrowseButton_Click(object sender, RoutedEventArgs e) => _ = BrowseAsync();
+
+    private async Task BrowseAsync()
     {
-        var type = (IconTypeBox.SelectedItem as string ?? "lucide").ToLowerInvariant();
-        var presenter = AppWindow.Presenter as OverlappedPresenter;
+        var type = SelectedIconType;
+        var presenter = _appWindow.Presenter as OverlappedPresenter;
         var wasAlwaysOnTop = presenter?.IsAlwaysOnTop ?? false;
 
+        _isBrowsing = true;
         try
         {
             ErrorLog.Write($"browse-open type={type}");
 
-            // Always-on-top parents can hide the shell picker behind the edit window,
+            // Always-on-top parents can hide the shell picker behind the overlay,
             // which looks like a freeze/crash.
             if (presenter is not null)
             {
                 presenter.IsAlwaysOnTop = false;
             }
 
-            var picker = new FileOpenPicker(AppWindow.Id)
+            var picker = new FileOpenPicker(_appWindow.Id)
             {
                 ViewMode = PickerViewMode.List,
             };
@@ -531,7 +461,7 @@ public sealed partial class TileEditWindow : Window
 
             var file = await picker.PickSingleFileAsync();
             ErrorLog.Write($"browse-done cancelled={file is null}");
-            if (file is null || _isClosed || _completed)
+            if (file is null || _isClosed)
             {
                 return;
             }
@@ -542,7 +472,7 @@ public sealed partial class TileEditWindow : Window
         catch (Exception ex)
         {
             ErrorLog.Write("browse-failed", ex);
-            if (!_isClosed && !_completed)
+            if (!_isClosed)
             {
                 ErrorBar.Title = "Couldn’t browse";
                 ErrorBar.Message = ex.Message;
@@ -551,7 +481,8 @@ public sealed partial class TileEditWindow : Window
         }
         finally
         {
-            if (presenter is not null && !_isClosed)
+            _isBrowsing = false;
+            if (presenter is not null)
             {
                 presenter.IsAlwaysOnTop = wasAlwaysOnTop;
             }
@@ -564,7 +495,7 @@ public sealed partial class TileEditWindow : Window
         try
         {
             var item = BuildItem();
-            Complete(EditResult.Saved, item);
+            Finished?.Invoke(EditResult.Saved, item);
         }
         catch (Exception ex)
         {
@@ -576,62 +507,17 @@ public sealed partial class TileEditWindow : Window
 
     private void ClearButton_Click(object sender, RoutedEventArgs e)
     {
-        Complete(EditResult.Cleared, null);
+        Finished?.Invoke(EditResult.Cleared, null);
     }
 
     private void CancelButton_Click(object sender, RoutedEventArgs e)
     {
-        Complete(EditResult.Cancel, null);
+        Finished?.Invoke(EditResult.Cancel, null);
     }
 
-    private void OnClosed(object sender, WindowEventArgs args)
+    public ActionItemConfig BuildItem()
     {
-        MarkClosed();
-
-        if (!_completed)
-        {
-            _completed = true;
-            _completion.TrySetResult((EditResult.Cancel, null));
-        }
-    }
-
-    private void MarkClosed()
-    {
-        _isClosed = true;
-        _previewTimer.Stop();
-        _previewGeneration++;
-        Activated -= _activatedHandler;
-        _hotkeyCapture.Captured -= OnHotkeyCaptured;
-        _hotkeyCapture.Cancelled -= OnHotkeyCaptureCancelled;
-        _hotkeyCapture.Dispose();
-    }
-
-    private void Complete(EditResult result, ActionItemConfig? item)
-    {
-        if (_completed)
-        {
-            return;
-        }
-
-        _completed = true;
-        MarkClosed();
-
-        // Close first so the overlay can reclaim focus, then complete the awaiter.
-        // Completing before Close would run the overlay continuation while this
-        // window is still tearing down.
-        try
-        {
-            Close();
-        }
-        finally
-        {
-            _completion.TrySetResult((result, item));
-        }
-    }
-
-    private ActionItemConfig BuildItem()
-    {
-        var actionType = (ActionTypeBox.SelectedItem as string ?? "shell").Trim().ToLowerInvariant();
+        var actionType = SelectedActionType;
         var primary = CommandBox.Text.Trim();
         var name = NameBox.Text.Trim();
         if (string.IsNullOrWhiteSpace(name))
@@ -661,7 +547,7 @@ public sealed partial class TileEditWindow : Window
                 action.Modifiers = _recordedHotkey.Modifiers is { Count: > 0 }
                     ? _recordedHotkey.Modifiers.ToList()
                     : null;
-                if (!HotkeyService.TryParseHotkey(
+                if (!HotkeyChord.TryParse(
                         new HotkeyConfig { Modifiers = action.Modifiers ?? [], Key = action.Key },
                         out _,
                         out _))
@@ -696,17 +582,7 @@ public sealed partial class TileEditWindow : Window
 
     private static List<string>? ParseArgs(string text)
     {
-        if (string.IsNullOrWhiteSpace(text))
-        {
-            return null;
-        }
-
-        var parts = text
-            .Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
-            .ToList();
+        var parts = CommandLineArgs.Split(text);
         return parts.Count == 0 ? null : parts;
     }
-
-    [System.Runtime.InteropServices.DllImport("user32.dll")]
-    private static extern uint GetDpiForWindow(IntPtr hwnd);
 }

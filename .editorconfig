@@ -63,3 +63,24 @@ dotnet_naming_style.prefix_i_style.capitalization = pascal_case
 # WinUI Application/Window types own long-lived resources disposed on Closed/Exit.
 # Microsoft guidance still prefers IDisposable; for tray host windows this is noisy.
 dotnet_diagnostic.CA1001.severity = suggestion
+
+# Meziantou.Analyzer and VS Threading Analyzers: keep the bug-finding rules, drop the
+# ones that are library-only or pure style preference for an app of this size.
+# ConfigureAwait(false): wrong default for UI code
+dotnet_diagnostic.MA0004.severity = none
+# string == is already ordinal
+dotnet_diagnostic.MA0006.severity = none
+# collection abstractions: YamlDotNet needs List<T>
+dotnet_diagnostic.MA0016.severity = none
+# EventHandler<T> payloads need not be EventArgs
+dotnet_diagnostic.MA0046.severity = none
+# small config types share a file
+dotnet_diagnostic.MA0048.severity = none
+# method length
+dotnet_diagnostic.MA0051.severity = none
+# "Async" suffix
+dotnet_diagnostic.VSTHRD200.severity = none
+
+[src/FastAction.Tests/**.cs]
+# Method_Scenario test names
+dotnet_diagnostic.CA1707.severity = none

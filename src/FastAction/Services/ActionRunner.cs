@@ -1,6 +1,5 @@
 using System.Diagnostics;
 using System.Runtime.InteropServices;
-using System.Text;
 using FastAction.Models;
 
 namespace FastAction.Services;
@@ -34,7 +33,7 @@ public sealed class ActionRunner
             if (action.Args is { Count: > 0 })
             {
                 // ArgumentList cannot be used together with UseShellExecute.
-                startInfo.Arguments = JoinArguments(action.Args);
+                startInfo.Arguments = CommandLineArgs.Join(action.Args);
             }
 
             if (!string.IsNullOrWhiteSpace(action.WorkingDirectory))
@@ -74,7 +73,7 @@ public sealed class ActionRunner
             Key = action.Key ?? string.Empty,
         };
 
-        if (!HotkeyService.TryParseHotkey(config, out var modifiers, out var virtualKey))
+        if (!HotkeyChord.TryParse(config, out var modifiers, out var virtualKey))
         {
             error = "Invalid hotkey — use modifiers (Alt/Ctrl/Shift/Win) and a key like S, Space, or F5.";
             return false;
@@ -182,37 +181,6 @@ public sealed class ActionRunner
         command.Contains(':', StringComparison.Ordinal)
         && Uri.TryCreate(command, UriKind.Absolute, out var uri)
         && uri.Scheme is not "file";
-
-    private static string JoinArguments(IEnumerable<string> args)
-    {
-        var sb = new StringBuilder();
-        foreach (var arg in args)
-        {
-            if (sb.Length > 0)
-            {
-                sb.Append(' ');
-            }
-
-            if (arg.Length == 0)
-            {
-                sb.Append("\"\"");
-                continue;
-            }
-
-            var needsQuotes = arg.Any(char.IsWhiteSpace) || arg.Contains('"');
-            if (!needsQuotes)
-            {
-                sb.Append(arg);
-                continue;
-            }
-
-            sb.Append('"');
-            sb.Append(arg.Replace("\"", "\\\"", StringComparison.Ordinal));
-            sb.Append('"');
-        }
-
-        return sb.ToString();
-    }
 
     private static string ResolveCommand(string command)
     {

@@ -26,18 +26,6 @@ public sealed class KeyboardLayout
         ["Z", "X", "C", "V", "B", "N", "M"],
     ];
 
-    public static readonly (int Rows, int Columns, string Label)[] SizePresets =
-    [
-        (3, 3, "3 × 3"),
-        (3, 4, "3 × 4"),
-        (4, 4, "4 × 4"),
-        (4, 5, "4 × 5"),
-        (4, 6, "4 × 6"),
-        (4, 10, "Full width"),
-    ];
-
-    public static readonly string[] CommonOrigins = ["1", "Q", "A", "Z"];
-
     public static KeyboardLayout Default { get; } = Build("1", 4, 4);
 
     public KeyboardLayout(

@@ -46,6 +46,9 @@ public sealed class AppearanceConfig
 
     public int CornerRadius { get; set; } = RoundedCornerRadius;
 
+    /// <summary>A faint fill behind every tile.</summary>
+    public bool TileBackground { get; set; } = true;
+
     /// <summary>When true, use Desktop Acrylic (Windows Terminal-style frosted glass).</summary>
     public bool Acrylic { get; set; } = true;
 

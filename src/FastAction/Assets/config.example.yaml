@@ -5,183 +5,106 @@ rootGridId: home
 editOnRightClick: true
 runOnStartup: true
 layout:
-  startKey: "1"    # top-left key of the overlay (1, Q, A, Z, …)
+  startKey: "1" # top-left key of the overlay (1, Q, A, Z, …)
   columns: 4
   rows: 4
 appearance:
-  theme: system    # system | light | dark
-  tileSize: 88     # 72 compact, 88 default, 112 large
+  theme: system # system | light | dark
+  tileSize: 88 # 72 compact, 88 default, 112 large
   cornerRadius: 12 # 4 sharp, 12 rounded, 22 pill
   acrylic: true
-  opacity: 80      # 20–100, like Windows Terminal
-  acrylicBlur: standard  # standard | soft
+  opacity: 80 # 20–100, like Windows Terminal
+  acrylicBlur: standard # standard | soft
+  tileBackground: true # faint fill behind every tile
+# Everything below ships with Windows, so each tile works on a clean PC.
 grids:
   - id: home
     title: Home
     items:
-      # 3x3 core
+      - key: "1"
+        name: Screenshot
+        icon: { type: lucide, name: camera, color: pink }
+        action: { type: hotkey, modifiers: [Win, Shift], key: S }
+      - key: "2"
+        name: Clipboard
+        icon: { type: lucide, name: clipboard-list, color: amber }
+        action: { type: hotkey, modifiers: [Win], key: V }
+      - key: "3"
+        name: Task view
+        icon: { type: lucide, name: layers, color: blue }
+        action: { type: hotkey, modifiers: [Win], key: Tab }
+      - key: "4"
+        name: Desktop
+        icon: { type: lucide, name: monitor, color: slate }
+        action: { type: hotkey, modifiers: [Win], key: D }
       - key: Q
         name: Notepad
-        icon:
-          type: app
-          path: notepad.exe
-        action:
-          type: shell
-          command: notepad.exe
+        icon: { type: app, path: notepad.exe }
+        action: { type: shell, command: notepad.exe }
       - key: W
-        name: Dev tools
-        icon:
-          type: lucide
-          name: wrench
-          color: orange
-        action:
-          type: grid
-          gridId: devtools
+        name: Windows
+        icon: { type: lucide, name: wrench, color: orange }
+        action: { type: grid, gridId: windows }
       - key: E
         name: Explorer
-        icon:
-          type: lucide
-          name: folder
-          color: amber
-        action:
-          type: hotkey
-          modifiers: [Win]
-          key: E
-      - key: A
-        name: Terminal
-        icon:
-          type: lucide
-          name: terminal
-          color: green
-        action:
-          type: shell
-          command: wt.exe
-      - key: S
-        name: Settings
-        icon:
-          type: lucide
-          name: settings
-          color: blue
-        action:
-          type: shell
-          command: "ms-settings:"
-      - key: D
-        name: Code
-        icon:
-          type: lucide
-          name: code
-          color: purple
-        action:
-          type: shell
-          command: explorer.exe
-          args: [C:\workspace]
-      - key: Z
-        name: Calc
-        icon:
-          type: app
-          path: calc.exe
-        action:
-          type: shell
-          command: calc.exe
-      - key: X
-        name: GitHub
-        icon:
-          type: lucide
-          name: external-link
-        action:
-          type: shell
-          command: https://github.com
-      - key: C
-        name: Circle
-        icon:
-          type: lucide
-          name: circle
-        action:
-          type: shell
-          command: notepad.exe
-      # number row 1-3
-      - key: "1"
-        name: Slot 1
-        icon:
-          type: lucide
-          name: circle
-        action:
-          type: shell
-          command: notepad.exe
-      - key: "2"
-        name: Slot 2
-        icon:
-          type: lucide
-          name: circle
-        action:
-          type: shell
-          command: notepad.exe
-      - key: "3"
-        name: Slot 3
-        icon:
-          type: lucide
-          name: circle
-        action:
-          type: shell
-          command: notepad.exe
-      # 4th column
-      - key: "4"
-        name: Slot 4
-        icon:
-          type: lucide
-          name: circle
-        action:
-          type: shell
-          command: notepad.exe
+        icon: { type: lucide, name: folder, color: amber }
+        action: { type: hotkey, modifiers: [Win], key: E }
       - key: R
         name: Run
-        icon:
-          type: lucide
-          name: terminal
-        action:
-          type: shell
-          command: wt.exe
+        icon: { type: lucide, name: play, color: green }
+        action: { type: hotkey, modifiers: [Win], key: R }
+      - key: A
+        name: PowerShell
+        icon: { type: lucide, name: terminal, color: green }
+        action: { type: shell, command: powershell.exe }
+      - key: S
+        name: Settings
+        icon: { type: lucide, name: settings, color: blue }
+        action: { type: shell, command: "ms-settings:" }
+      - key: D
+        name: Downloads
+        icon: { type: lucide, name: download, color: purple }
+        action: { type: shell, command: "shell:Downloads" }
       - key: F
-        name: Files
-        icon:
-          type: lucide
-          name: folder
-        action:
-          type: shell
-          command: explorer.exe
+        name: Documents
+        icon: { type: lucide, name: file-text, color: blue }
+        action: { type: shell, command: "shell:Personal" }
+      - key: Z
+        name: Calculator
+        icon: { type: lucide, name: calculator, color: slate }
+        action: { type: shell, command: calc.exe }
+      - key: X
+        name: Task Manager
+        icon: { type: lucide, name: activity, color: red }
+        action: { type: shell, command: taskmgr.exe }
+      - key: C
+        name: Sound
+        icon: { type: lucide, name: volume-2, color: pink }
+        action: { type: shell, command: "ms-settings:sound" }
       - key: V
-        name: Cursor
-        icon:
-          type: lucide
-          name: code
-        action:
-          type: shell
-          command: cursor
-  - id: devtools
-    title: Dev tools
+        name: Help
+        icon: { type: lucide, name: circle-question-mark }
+        action: { type: shell, command: "https://github.com/Luttik/fast-action#readme" }
+  - id: windows
+    title: Windows
     items:
       - key: Q
-        name: Terminal
-        icon:
-          type: lucide
-          name: terminal
-        action:
-          type: shell
-          command: wt.exe
+        name: Display
+        icon: { type: lucide, name: monitor, color: blue }
+        action: { type: shell, command: "ms-settings:display" }
       - key: W
-        name: Code folder
-        icon:
-          type: lucide
-          name: code
-        action:
-          type: shell
-          command: explorer.exe
-          args: [C:\workspace]
+        name: Bluetooth
+        icon: { type: lucide, name: bluetooth, color: blue }
+        action: { type: shell, command: "ms-settings:bluetooth" }
       - key: E
-        name: External
-        icon:
-          type: lucide
-          name: external-link
-        action:
-          type: shell
-          command: https://github.com
+        name: Network
+        icon: { type: lucide, name: wifi, color: green }
+        action: { type: shell, command: "ms-settings:network" }
+      - key: R
+        name: Apps
+        icon: { type: lucide, name: layout-grid, color: purple }
+        action: { type: shell, command: "ms-settings:appsfeatures" }
+      - key: A
+        name: Update
+        icon: { type: lucide, name: refresh-cw, color: amber }
+        action: { type: shell, command: "ms-settings:windowsupdate" }

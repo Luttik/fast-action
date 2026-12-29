@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="utf-8" />
-  <title>Fast Action overlay mock</title>
+  <title>Fast Actions overlay mock</title>
   <style>
     :root {
       --tile: 88px;
@@ -11,8 +11,8 @@
       --text: #ffffff;
       --muted: rgba(255,255,255,.72);
       --faint: rgba(255,255,255,.42);
-      --tile-bg: rgba(255,255,255,.08);
-      --tile-border: rgba(255,255,255,.08);
+      --tile-bg: rgba(255,255,255,.04);
+      --tile-border: rgba(255,255,255,.04);
       --accent: #60cdff;
       --accent-fg: #001a2e;
       --card: rgba(32,32,32,.72);
@@ -45,21 +45,10 @@
     .menu {
       display: flex;
       align-items: center;
-      justify-content: space-between;
+      justify-content: flex-end;
       padding: 4px 8px 0;
       height: 40px;
     }
-    .menu-left { display: flex; gap: 2px; position: relative; }
-    .menu-item {
-      background: transparent;
-      border: 0;
-      color: var(--text);
-      font: 600 13px/1 "Segoe UI", system-ui, sans-serif;
-      padding: 6px 12px;
-      border-radius: 4px;
-      position: relative;
-    }
-    .menu-item.active, .menu-item:hover { background: rgba(255,255,255,.08); }
     .menu-right { display: flex; gap: 4px; }
     .icon-btn {
       width: 32px; height: 28px;
@@ -68,38 +57,9 @@
       display: grid; place-items: center;
     }
     .icon-btn:hover { background: rgba(255,255,255,.08); }
-    .flyout {
-      position: absolute;
-      top: 34px; left: 0;
-      min-width: 188px;
-      background: #2c2c2c;
-      border: 1px solid rgba(255,255,255,.12);
-      border-radius: 8px;
-      box-shadow: 0 12px 32px rgba(0,0,0,.4);
-      padding: 6px;
-      z-index: 5;
-    }
-    .flyout.sub {
-      left: 188px;
-      top: 0;
-    }
-    .fly-item, .fly-check {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 16px;
-      padding: 7px 10px;
-      font-size: 13px;
-      border-radius: 4px;
-      white-space: nowrap;
-    }
-    .fly-item:hover, .fly-check:hover { background: rgba(255,255,255,.08); }
-    .chev { opacity: .7; font-size: 10px; }
-    .sep { height: 1px; background: rgba(255,255,255,.12); margin: 4px 6px; }
-    .check { color: var(--accent); width: 16px; }
     .settings {
       margin: 8px 12px 0;
-      padding: 12px;
+      padding: 16px;
       background: rgba(255,255,255,.06);
       border: 1px solid var(--stroke);
       border-radius: 8px;
@@ -151,9 +111,12 @@
       font: 13px "Segoe UI", system-ui, sans-serif;
       margin-bottom: 10px;
     }
-    .appear { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--stroke); }
+    .part { margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--stroke); }
+    .hint.last { grid-column: span 2; align-self: center; text-align: right; margin: 0; }
+    .sizes { align-self: end; }
+    .shortcut { display: flex; align-items: center; justify-content: space-between; }
+    .shortcut-btn { padding: 7px 18px; border-radius: 4px; background: rgba(255,255,255,.08); font-size: 13px; }
     .appear-row { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 16px; }
-    .tiny { font-size: 11px; margin-bottom: 4px; }
     .grid {
       display: flex;
       flex-direction: column;
@@ -210,12 +173,6 @@
       text-overflow: ellipsis;
       opacity: .92;
     }
-    .acrylic-row {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 16px;
-      margin-top: 10px;
-    }
     .switch {
       display: flex;
       align-items: center;
@@ -257,37 +214,97 @@
       border-radius: 8px;
       background: var(--accent);
     }
-    .swatches { display: flex; gap: 4px; margin-top: 6px; flex-wrap: wrap; }
-    .swatch {
-      width: 18px;
-      height: 18px;
-      border-radius: 9px;
+    .columns { display: flex; align-items: flex-start; }
+    .editor {
+      width: 360px;
+      margin: 8px 0 8px;
+      padding: 0 20px;
+      border-left: 1px solid var(--stroke);
+      text-align: left;
+    }
+    .editor .key { position: static; opacity: 1; }
+    .tile.editing { border: 2px solid var(--accent); }
+    [hidden] { display: none !important; }
+    .editor .titlebar {
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      margin-bottom: 16px;
+    }
+    .editor .preview {
+      width: 64px;
+      height: 64px;
+      border-radius: 12px;
+      border: 1px solid var(--stroke);
+      background: rgba(255,255,255,.06);
+      display: grid;
+      place-items: center;
+    }
+    .editor .preview svg {
+      width: 40px;
+      height: 40px;
+      stroke: #FF8C42;
+      fill: none;
+      stroke-width: 2;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+    .editor .title { font-size: 20px; font-weight: 600; }
+    .editor .key, .status { font-size: 12px; color: var(--muted); }
+    .editor .status { color: var(--faint); margin-top: 2px; }
+    .editor .field { margin-bottom: 12px; }
+    .editor .field label {
+      display: block;
+      font-size: 12px;
+      font-weight: 600;
+      margin-bottom: 4px;
+    }
+    .editor .hint { font-size: 11px; color: var(--muted); margin: 0 0 6px; font-weight: 400; }
+    .editor input, .editor select {
+      width: 100%;
+      height: 32px;
+      border-radius: 4px;
+      border: 1px solid rgba(255,255,255,.18);
+      background: rgba(0,0,0,.28);
+      color: var(--text);
+      padding: 0 8px;
+      font: 13px "Segoe UI", system-ui, sans-serif;
+    }
+    .editor .swatches { display: flex; gap: 6px; flex-wrap: wrap; }
+    .editor .swatch {
+      width: 24px;
+      height: 24px;
+      border-radius: 12px;
       border: 1px solid rgba(255,255,255,.25);
     }
-    .swatch.selected { outline: 2px solid var(--accent); outline-offset: 1px; }
+    .editor .swatch.selected { outline: 2px solid var(--accent); outline-offset: 1px; }
+    .editor .selected-name { font-size: 11px; color: var(--muted); margin-top: 6px; }
+    .editor .actions {
+      display: grid;
+      grid-template-columns: 1fr auto auto;
+      gap: 8px;
+      margin-top: 16px;
+    }
+    .editor button {
+      height: 32px;
+      border-radius: 4px;
+      border: 1px solid rgba(255,255,255,.18);
+      background: rgba(255,255,255,.08);
+      color: var(--text);
+      padding: 0 14px;
+      font: 600 13px "Segoe UI", system-ui, sans-serif;
+    }
+    .editor button.accent {
+      background: var(--accent);
+      color: var(--accent-fg);
+      border-color: transparent;
+    }
+    .editor button.ghost { justify-self: start; }
   </style>
 </head>
 <body>
   <div class="overlay" id="overlay">
     <div class="menu">
-      <div class="menu-left">
-        <button class="menu-item" id="gridBtn">Grid</button>
-        <button class="menu-item">Appearance</button>
-        <div class="flyout" id="gridFly" hidden>
-          <div class="fly-item">Size <span class="chev">▸</span></div>
-          <div class="fly-item">Start at <span class="chev">▸</span></div>
-          <div class="flyout sub" id="sizeFly" hidden>
-            <div class="fly-check"><span>3 × 3</span></div>
-            <div class="fly-check"><span>3 × 4</span></div>
-            <div class="fly-check"><span class="check">●</span> 4 × 4</div>
-            <div class="fly-check"><span>4 × 5</span></div>
-            <div class="fly-check"><span>4 × 6</span></div>
-            <div class="fly-check"><span>Full width</span></div>
-            <div class="sep"></div>
-            <div class="fly-item">Custom…</div>
-          </div>
-        </div>
-      </div>
       <div class="menu-right">
         <button class="icon-btn" title="Settings" aria-label="Settings">
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
@@ -298,42 +315,89 @@
       </div>
     </div>
 
+    <div class="columns">
+    <div>
     <div class="settings" id="settings" hidden>
-      <div class="settings-top">
+      <div class="shortcut"><span class="caption">Open shortcut</span><span class="shortcut-btn">Win + Shift + Space</span></div>
+      <div class="settings-top part">
         <div>
-          <div class="caption">Start at</div>
-          <div class="hint" id="originHint">Top-left is 1. Highlight shows the 4×4 slice.</div>
+          <div class="caption">Grid</div>
+          <div class="hint">Click a key to make it the top-left tile.</div>
           <div class="origin" id="origin"></div>
         </div>
-        <div>
-          <div class="caption">Matrix size</div>
+        <div class="sizes">
           <div class="field"><label>Columns</label><input class="num" id="colsBox" value="4" readonly></div>
           <div class="field"><label>Rows</label><input class="num" id="rowsBox" value="4" readonly></div>
         </div>
       </div>
-      <div class="appear">
+      <div class="part">
         <div class="caption">Appearance</div>
         <div class="appear-row">
-          <div><div class="tiny">Theme</div><select class="combo"><option>System</option><option>Light</option><option>Dark</option></select></div>
-          <div><div class="tiny">Tiles</div><select class="combo"><option>Compact</option><option selected>Default</option><option>Large</option></select></div>
-          <div><div class="tiny">Corners</div><select class="combo"><option>Sharp</option><option selected>Rounded</option><option>Pill</option></select></div>
-        </div>
-        <div class="acrylic-row">
-          <div>
-            <div class="tiny">Acrylic</div>
-            <div class="switch"><span class="knob"></span> On</div>
-            <div class="tiny">Opacity  80%</div>
-            <div class="slider"></div>
-          </div>
-          <div>
-            <div class="tiny">Blur</div>
-            <select class="combo"><option selected>Standard</option><option>Soft</option></select>
-          </div>
+          <div class="field"><label>Theme</label><select class="combo"><option>Dark</option></select></div>
+          <div class="field"><label>Tile size</label><select class="combo"><option>Default</option></select></div>
+          <div class="field"><label>Tile corners</label><select class="combo"><option>Rounded</option></select></div>
+          <div class="field"><label>Acrylic background</label><div class="switch"><span class="knob"></span> On</div></div>
+          <div class="field"><label>Blur</label><select class="combo"><option>Standard</option></select></div>
+          <div class="field"><label>Opacity: 80%</label><div class="slider"></div></div>
+          <div class="field"><label>Tile background</label><div class="switch"><span class="knob"></span> On</div></div>
+          <div class="hint last">Click a tile below to change it.</div>
         </div>
       </div>
     </div>
 
     <div class="grid" id="grid"></div>
+    </div>
+    <div class="editor" id="editor" hidden>
+    <div class="titlebar">
+      <div class="preview" aria-hidden="true">
+        <svg viewBox="0 0 24 24">
+          <path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.1-3.1a6 6 0 0 1-8.26 7.06l-7.91 7.91a1 1 0 0 1-3-3l7.91-7.91A6 6 0 0 1 17.8 4.2z"/>
+        </svg>
+      </div>
+      <div>
+        <div class="title">Edit action</div>
+        <div class="key">Key W</div>
+        <div class="status">Preview · lucide</div>
+      </div>
+    </div>
+
+    <div class="field">
+      <label>Name</label>
+      <input value="Dev tools" readonly>
+    </div>
+    <div class="field">
+      <label>Icon from</label>
+      <select disabled>
+        <option selected>Built-in icon</option>
+      </select>
+    </div>
+    <div class="field">
+      <label>Lucide icon name</label>
+      <input value="wrench" readonly>
+    </div>
+    <div class="field">
+      <label>Icon color</label>
+      <div class="swatches" id="swatches"></div>
+      <div class="selected-name">Orange</div>
+    </div>
+    <div class="field">
+      <label>What it does</label>
+      <select disabled>
+        <option selected>Open another grid</option>
+      </select>
+    </div>
+    <div class="field">
+      <label>Grid id</label>
+      <input value="devtools" readonly>
+    </div>
+
+    <div class="actions">
+      <button class="ghost">Clear</button>
+      <button>Cancel</button>
+      <button class="accent">Save</button>
+    </div>
+  </div>
+    </div>
   </div>
   <script>
     const ITEMS = {
@@ -422,16 +486,35 @@
       }
       origin.appendChild(row);
     }
-    document.getElementById("originHint").textContent =
-      `Top-left is ${start}. Highlight shows the ${cols}×${rows} slice.`;
     document.getElementById("colsBox").value = String(cols);
     document.getElementById("rowsBox").value = String(rows);
 
     if (view === "settings") document.getElementById("settings").hidden = false;
-    if (view === "grid-menu") {
-      document.getElementById("gridBtn").classList.add("active");
-      document.getElementById("gridFly").hidden = false;
-      document.getElementById("sizeFly").hidden = false;
+    if (view === "edit") {
+      document.getElementById("editor").hidden = false;
+      for (const tile of grid.querySelectorAll(".tile")) {
+        if (tile.querySelector(".key").textContent === "W") tile.classList.add("editing");
+      }
+    }
+    const palette = [
+      ["auto", "#F2F2F2"],
+      ["white", "#F5F5F5"],
+      ["slate", "#9AA4B2"],
+      ["blue", "#60CDFF"],
+      ["green", "#6CCB5F"],
+      ["amber", "#F8D347"],
+      ["orange", "#FF8C42"],
+      ["pink", "#FF7AA2"],
+      ["purple", "#B4A0FF"],
+      ["red", "#FF6B6B"],
+    ];
+    const host = document.getElementById("swatches");
+    for (const [id, hex] of palette) {
+      const d = document.createElement("div");
+      d.className = "swatch" + (id === "orange" ? " selected" : "");
+      d.style.background = hex;
+      d.title = id;
+      host.appendChild(d);
     }
   </script>
 </body>

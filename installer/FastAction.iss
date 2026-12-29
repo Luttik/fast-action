@@ -9,7 +9,9 @@
 ;
 ; Output is written to dist\FastActionSetup-<version>-<arch>.exe
 
+; Folder name; keep it so upgrades install over older versions.
 #define MyAppName "FastAction"
+#define MyAppDisplayName "Fast Actions"
 #define MyAppPublisher "Luttik"
 #define MyAppURL "https://github.com/Luttik/fast-action"
 #define MyAppExeName "FastAction.exe"
@@ -40,9 +42,9 @@
 ; Fixed GUID identifying this app across versions/architectures for
 ; upgrade + uninstall detection. Do not change once released.
 AppId={{8BAA4D31-36A8-4CD8-B009-E0FB17D84108}
-AppName={#MyAppName}
+AppName={#MyAppDisplayName}
 AppVersion={#MyAppVersion}
-AppVerName={#MyAppName} {#MyAppVersion}
+AppVerName={#MyAppDisplayName} {#MyAppVersion}
 AppPublisher={#MyAppPublisher}
 AppPublisherURL={#MyAppURL}
 AppSupportURL={#MyAppURL}/issues
@@ -81,13 +83,19 @@ Source: "{#SourceDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs 
 [Registry]
 Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: string; ValueName: "FastAction"; ValueData: """{app}\{#MyAppExeName}"""; Flags: uninsdeletevalue
 
+; Shortcuts from before the app was renamed to Fast Actions (v0.3.0 and older).
+[InstallDelete]
+Type: files; Name: "{group}\FastAction.lnk"
+Type: files; Name: "{group}\Uninstall FastAction.lnk"
+Type: files; Name: "{autodesktop}\FastAction.lnk"
+
 [Icons]
-Name: "{group}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"
-Name: "{group}\Uninstall {#MyAppName}"; Filename: "{uninstallexe}"
-Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; Tasks: desktopicon
+Name: "{group}\{#MyAppDisplayName}"; Filename: "{app}\{#MyAppExeName}"
+Name: "{group}\Uninstall {#MyAppDisplayName}"; Filename: "{uninstallexe}"
+Name: "{autodesktop}\{#MyAppDisplayName}"; Filename: "{app}\{#MyAppExeName}"; Tasks: desktopicon
 
 [Run]
-Filename: "{app}\{#MyAppExeName}"; Description: "{cm:LaunchProgram,FastAction}"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\{#MyAppExeName}"; Description: "{cm:LaunchProgram,{#MyAppDisplayName}}"; Flags: nowait postinstall skipifsilent
 
 [UninstallDelete]
 Type: filesandordirs; Name: "{app}"

@@ -1,11 +1,15 @@
 using FastAction.Models;
 using Microsoft.UI.Xaml;
+using Microsoft.Win32;
 using Windows.UI.ViewManagement;
 
 namespace FastAction.Services;
 
 public sealed class ThemeService : IDisposable
 {
+    private const string PersonalizeKey =
+        @"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize";
+
     private readonly UISettings _uiSettings = new();
     private readonly List<WeakReference<Window>> _windows = [];
     private Func<string>? _themeProvider;
@@ -14,7 +18,17 @@ public sealed class ThemeService : IDisposable
 
     public bool IsDark => _isDark;
 
+    /// <summary>The theme the app shows: the user's choice, or the system theme.</summary>
+    public bool UsesDarkTheme => RequestedTheme() == ElementTheme.Dark;
+
+    /// <summary>The taskbar has its own light or dark setting in Windows, apart from apps.</summary>
+    public bool IsTaskbarDark =>
+        Registry.GetValue(PersonalizeKey, "SystemUsesLightTheme", null) is int light ? light == 0 : _isDark;
+
     public event EventHandler<bool>? DarkModeChanged;
+
+    /// <summary>Windows colors changed: the app theme, the taskbar theme or the accent color.</summary>
+    public event EventHandler? SystemColorsChanged;
 
     public void Attach(Window window, Func<string>? themeProvider = null)
     {
@@ -82,7 +96,11 @@ public sealed class ThemeService : IDisposable
             }
         }
 
-        dispatcherHost?.DispatcherQueue.TryEnqueue(Apply);
+        dispatcherHost?.DispatcherQueue.TryEnqueue(() =>
+        {
+            Apply();
+            SystemColorsChanged?.Invoke(this, EventArgs.Empty);
+        });
     }
 
     public void Dispose()

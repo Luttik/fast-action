@@ -1,3 +1,4 @@
+using FastAction.Models;
 using FastAction.Overlay;
 using FastAction.Services;
 using H.NotifyIcon;
@@ -45,19 +46,18 @@ public sealed partial class MainWindow : Window
         if (_themeService is not null)
         {
             _themeService.Attach(this);
-            ApplyTrayIconForTheme(_themeService.IsDark);
-            _themeService.DarkModeChanged += (_, isDark) =>
-                DispatcherQueue.TryEnqueue(() => ApplyTrayIconForTheme(isDark));
+            ApplyTrayTheme(_themeService);
+            _themeService.SystemColorsChanged += (_, _) => ApplyTrayTheme(_themeService);
         }
     }
 
     private void SetupTrayIcon()
     {
         var flyout = new MenuFlyout();
-        flyout.Items.Add(CreateMenuItem("Open overlay", (_, _) => ShowOverlay()));
-        flyout.Items.Add(CreateMenuItem("Settings", (_, _) => _overlay?.ShowOverlaySettings()));
-        flyout.Items.Add(CreateMenuItem("Open config folder", (_, _) => _configService.OpenConfigFolder()));
-        flyout.Items.Add(CreateMenuItem("Reload config", (_, _) =>
+        flyout.Items.Add(CreateMenuItem("Open overlay", () => _overlay?.ShowOverlay()));
+        flyout.Items.Add(CreateMenuItem("Settings", () => _overlay?.ShowOverlaySettings()));
+        flyout.Items.Add(CreateMenuItem("Open config folder", () => _configService.OpenConfigFolder()));
+        flyout.Items.Add(CreateMenuItem("Reload config", () =>
         {
             try
             {
@@ -76,24 +76,11 @@ public sealed partial class MainWindow : Window
             Text = "Start with Windows",
             IsChecked = _configService.Config.RunOnStartup,
         };
-        _startupMenuItem.Click += (_, _) =>
-        {
-            var enabled = _startupMenuItem.IsChecked;
-            try
-            {
-                StartupService.SetEnabled(enabled);
-                _configService.SetRunOnStartup(enabled);
-            }
-            catch (Exception ex)
-            {
-                _startupMenuItem.IsChecked = !enabled;
-                ShowTrayFeedback("Couldn’t update startup setting", ex.Message);
-            }
-        };
+        _startupMenuItem.Command = CreateMenuCommand(ToggleStartup);
         flyout.Items.Add(_startupMenuItem);
 
         flyout.Items.Add(new MenuFlyoutSeparator());
-        flyout.Items.Add(CreateMenuItem("Exit", (_, _) =>
+        flyout.Items.Add(CreateMenuItem("Exit", () =>
         {
             _trayIcon?.Dispose();
             _hotkeyService.Dispose();
@@ -103,17 +90,24 @@ public sealed partial class MainWindow : Window
 
         _trayIcon = new TaskbarIcon
         {
-            ToolTipText = "Fast Action",
+            ToolTipText = "Fast Actions",
             ContextFlyout = flyout,
-            MenuActivation = H.NotifyIcon.Core.PopupActivationMode.LeftOrRightClick,
+            MenuActivation = H.NotifyIcon.Core.PopupActivationMode.RightClick,
             NoLeftClickDelay = true,
         };
 
-        ApplyTrayIconForTheme(_themeService?.IsDark ?? false);
+        ApplyTrayIconForTheme(_themeService?.IsTaskbarDark ?? false);
 
         _trayIcon.LeftClickCommand = new SimpleCommand(ShowOverlay);
         _trayIcon.ForceCreate();
         TrayHost.Children.Add(_trayIcon);
+    }
+
+    /// <summary>The icon sits on the taskbar; the menu looks like other apps' menus.</summary>
+    private void ApplyTrayTheme(ThemeService themeService)
+    {
+        ApplyTrayIconForTheme(themeService.IsTaskbarDark);
+        NativeMenuTheme.Apply(themeService.IsDark);
     }
 
     private void ApplyTrayIconForTheme(bool isDark)
@@ -124,7 +118,7 @@ public sealed partial class MainWindow : Window
         }
 
         var brandDir = Path.Combine(AppContext.BaseDirectory, "Assets", "Brand");
-        // Dark Windows theme → light/inverted tray mark; light theme → dark mark.
+        // Dark taskbar → light/inverted tray mark; light taskbar → dark mark.
         var preferredPng = Path.Combine(brandDir, isDark ? "tray-32-light.png" : "tray-32.png");
         var fallbackPng = Path.Combine(brandDir, "tray-32.png");
         var iconPath = Path.Combine(AppContext.BaseDirectory, "Assets", "AppIcon.ico");
@@ -166,11 +160,33 @@ public sealed partial class MainWindow : Window
     [System.Runtime.InteropServices.DllImport("user32.dll", SetLastError = true)]
     private static extern bool DestroyIcon(IntPtr hIcon);
 
-    private static MenuFlyoutItem CreateMenuItem(string text, RoutedEventHandler handler)
+    private MenuFlyoutItem CreateMenuItem(string text, Action action) =>
+        new() { Text = text, Command = CreateMenuCommand(action) };
+
+    /// <summary>
+    /// The tray shows a native Windows menu that only runs an item's Command. It never raises
+    /// Click and doesn't flip IsChecked. The action is queued so the menu can close first.
+    /// </summary>
+    private SimpleCommand CreateMenuCommand(Action action) => new(() =>
+        DispatcherQueue.TryEnqueue(() =>
+        {
+            try
+            {
+                action();
+            }
+            catch (Exception ex)
+            {
+                ErrorLog.Write("tray-menu", ex);
+                ShowTrayFeedback("That didn’t work", ex.Message);
+            }
+        }));
+
+    private void ToggleStartup()
     {
-        var item = new MenuFlyoutItem { Text = text };
-        item.Click += handler;
-        return item;
+        var enabled = !_configService.Config.RunOnStartup;
+        StartupService.SetEnabled(enabled);
+        _configService.SetRunOnStartup(enabled);
+        _startupMenuItem?.IsChecked = enabled;
     }
 
     public void AttachOverlay(OverlayWindow overlay)
@@ -205,7 +221,25 @@ public sealed partial class MainWindow : Window
 
     private void ApplyHotkeyFromConfig()
     {
-        _hotkeyService.Apply(_configService.Config.Hotkey);
+        var hotkey = _configService.Config.Hotkey;
+        if (!_hotkeyService.Apply(hotkey))
+        {
+            ShowTrayFeedback(
+                "Shortcut not active",
+                $"“{HotkeyChord.Format(hotkey)}” can’t be used. Pick another one in Settings.");
+        }
+    }
+
+    /// <summary>Shows config problems from startup and from later live reloads.</summary>
+    public void ReportConfigErrors()
+    {
+        _configService.LoadFailed += (_, args) =>
+            DispatcherQueue.TryEnqueue(() => ShowTrayFeedback("config.yaml has an error", args.Message));
+
+        if (_configService.LoadError is { } error)
+        {
+            ShowTrayFeedback("config.yaml has an error", $"Using the default grid for now. {error}");
+        }
     }
 
     /// <summary>Syncs the Windows startup registration with config.yaml, in case the
@@ -221,6 +255,12 @@ public sealed partial class MainWindow : Window
 
     private void ApplyStartupFromConfig()
     {
+        if (_configService.LoadError is not null)
+        {
+            // The fallback config says nothing about what the user chose.
+            return;
+        }
+
         var enabled = _configService.Config.RunOnStartup;
         try
         {
