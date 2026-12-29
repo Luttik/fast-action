@@ -32,20 +32,23 @@ $p = Start-App
 $p.Kill(); $p.WaitForExit()
 
 
-function Edit-Tile($p) { $b=[OverlayProbe]::Bounds($p.Id); foreach($o in 60,40){ [OverlayProbe]::Click($b[0]+[int]($b[2]/2)-130,$b[1]+$b[3]-$o); if([OverlayProbe]::Bounds($p.Id)[2] -gt $b[2]){break} } }
-foreach ($theme in "dark","light") {
-  (Get-Content $config -Raw) -replace "(?m)^(\s*)theme:.*$","`$1theme: $theme" -replace "(?m)^(\s*)acrylic:.*$","`$1acrylic: false" | Set-Content $config -Encoding utf8
-  $p = Start-App; [OverlayProbe]::PickTrayItem($p.Id, 1)
-  Shot $p "$theme-grid"
-  foreach ($d in @(0,-60),@(0,2000),@(1000,-2000)) {
-    $b=[OverlayProbe]::Bounds($p.Id)
-    $tx=[Math]::Max(5,[Math]::Min(1900,$b[0]+40+$d[0])); $ty=[Math]::Max(5,[Math]::Min(1000,$b[1]+18+$d[1]))
-    [OverlayProbe]::Drag($b[0]+40,$b[1]+18,$tx,$ty)
-    Write-Output "INFO $theme $d grid $([OverlayProbe]::Bounds($p.Id))"
-    [OverlayProbe]::Press(0xBF,$false); Write-Output "INFO $theme $d settings $([OverlayProbe]::Bounds($p.Id))"
-    if ($d[1] -eq -60) { Edit-Tile $p; Shot $p "$theme-settings-editor"; [OverlayProbe]::Press(0x1B,$false) }
-    [OverlayProbe]::Press(0xBF,$false); Write-Output "INFO $theme $d closed $([OverlayProbe]::Bounds($p.Id))"
+
+[OverlayProbe]::SetAnimations($true)
+Add-Type -Name K -Namespace N -MemberDefinition '[DllImport("user32.dll")] public static extern void keybd_event(byte k, byte s, uint f, IntPtr e);'
+$p = Start-App; [OverlayProbe]::PickTrayItem($p.Id, 1)
+foreach ($step in "open","close") {
+  $frames = New-Object System.Collections.ArrayList; $sw=[Diagnostics.Stopwatch]::new()
+  [N.K]::keybd_event(0xBF,0,0,[IntPtr]::Zero); [N.K]::keybd_event(0xBF,0,2,[IntPtr]::Zero); $sw.Start()
+  while ($sw.ElapsedMilliseconds -lt 700) {
+    $t=$sw.ElapsedMilliseconds; $bmp = New-Object System.Drawing.Bitmap 600, 1040; $g=[System.Drawing.Graphics]::FromImage($bmp); $g.CopyFromScreen(660,0,0,0,$bmp.Size); $g.Dispose()
+    [void]$frames.Add(@($t,$bmp,"$([OverlayProbe]::Bounds($p.Id))"))
   }
-  $p.Kill(); $p.WaitForExit()
+  $last=""; $n=0
+  foreach ($f in $frames) { if ($f[2] -eq $last) { continue }; $last=$f[2]; Write-Output "INFO $step $($f[0])ms $($f[2])"
+    if ($n -lt 9) { $ms = New-Object IO.MemoryStream; $f[1].Save($ms,[System.Drawing.Imaging.ImageFormat]::Png); $s=[Convert]::ToBase64String($ms.ToArray())
+      for ($i=0; $i -lt $s.Length; $i+=4000) { Write-Output "IMG $step-$n $($s.Substring($i,[Math]::Min(4000,$s.Length-$i)))" } }; $n++ }
+  Start-Sleep 1
 }
+Shot $p "after"
+$p.Kill(); $p.WaitForExit()
 exit 0
