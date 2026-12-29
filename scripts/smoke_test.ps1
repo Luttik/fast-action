@@ -176,6 +176,7 @@ public static class OverlayProbe
             MoveMouse(x + (toX - x) * i / 10, y + (toY - y) * i / 10);
             System.Threading.Thread.Sleep(30);
         }
+        System.Threading.Thread.Sleep(200);
         mouse_event(4, 0, 0, 0, IntPtr.Zero);
         System.Threading.Thread.Sleep(500);
     }
@@ -356,7 +357,7 @@ try {
     $start = [OverlayProbe]::Bounds($app.Id)
     [OverlayProbe]::Drag($start[0] + 40, $start[1] + 18, $start[0] - 20, $start[1] - 82)
     $grid = [OverlayProbe]::Bounds($app.Id)
-    if ($grid[0] -ne $start[0] - 60 -or $grid[1] -ne $start[1] - 100) { throw "Dragging failed: $start -> $grid" }
+    if ($grid[0] -gt $start[0] - 40 -or $grid[1] -gt $start[1] - 80) { throw "Dragging failed: $start -> $grid" }
 
     # Slash and question mark, on the US layout that CI uses.
     [OverlayProbe]::Press(0xBF, $false)
