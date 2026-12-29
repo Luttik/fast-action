@@ -42,6 +42,7 @@ public sealed partial class OverlayWindow : Window
     private int _mainWidth;
     private int _mainHeight;
     private int _tilesHeight;
+    private double _settingsHeight;
     private PointInt32 _placedAt;
     private DispatcherTimer? _statusTimer;
     private DispatcherTimer? _opacitySaveTimer;
@@ -50,6 +51,7 @@ public sealed partial class OverlayWindow : Window
     private bool _settingsOpen;
     private readonly HotkeyCapture _hotkeyCapture;
     private readonly FocusWatcher _focusWatcher;
+    private readonly SettingsTransition _settingsTransition;
 
     public event EventHandler<FeedbackEventArgs>? FeedbackRequested;
 
@@ -98,6 +100,8 @@ public sealed partial class OverlayWindow : Window
         RootGrid.PointerReleased += RootGrid_PointerReleased;
         RootGrid.PointerCaptureLost += RootGrid_PointerCaptureLost;
         Activated += OnWindowActivated;
+        _settingsTransition = new SettingsTransition(
+            AppWindow, SettingsPane, SettingsContent, MainScroller, moved: () => _placedAt = AppWindow.Position);
         _focusWatcher = new FocusWatcher(
             this,
             isBusy: () => _isDragging || _editor is { IsBrowsing: true }
@@ -119,6 +123,7 @@ public sealed partial class OverlayWindow : Window
             return;
         }
 
+        _settingsTransition.Finish();
         NativeMethods.GetCursorPos(out var cursor);
         var pos = AppWindow.Position;
         _dragStartCursor = new PointInt32(cursor.X, cursor.Y);
@@ -285,6 +290,7 @@ public sealed partial class OverlayWindow : Window
         _focusWatcher.Stop();
         // Start with the actions next time: with settings open, clicking a tile edits it.
         _settingsOpen = false;
+        _settingsTransition.Stop();
         SettingsPane.Visibility = Visibility.Collapsed;
         _bindGeneration++;
         ClearStatus();
@@ -406,7 +412,7 @@ public sealed partial class OverlayWindow : Window
             ForceForeground();
         }
 
-        SetSettingsOpen(true);
+        SetSettingsOpen(true, animate: false);
     }
 
     private void ConfigureWindow()
@@ -483,6 +489,7 @@ public sealed partial class OverlayWindow : Window
     {
         // Closing also takes the focus away; the handlers must not touch the window any more.
         _isVisible = false;
+        _settingsTransition.Stop();
         _focusWatcher.Stop();
         _editor?.Close();
         Activated -= OnWindowActivated;
@@ -525,7 +532,9 @@ public sealed partial class OverlayWindow : Window
     }
 
     /// <summary>Fit the window to its content, growing around its center.</summary>
-    private void PlaceWindow()
+    private void PlaceWindow() => PlaceWindow(animate: false);
+
+    private void PlaceWindow(bool animate)
     {
         // The user dragged it, by the title bar area or anywhere else.
         var position = AppWindow.Position;
@@ -580,8 +589,25 @@ public sealed partial class OverlayWindow : Window
             pixelWidth,
             pixelHeight,
             (work.X, work.Y, work.Width, work.Height));
-        AppWindow.MoveAndResize(new RectInt32(x, y, pixelWidth, pixelHeight));
-        _placedAt = AppWindow.Position;
+        var target = new RectInt32(x, y, pixelWidth, pixelHeight);
+        if (animate)
+        {
+            // Opening: the card gets the final width. Closing: it keeps the width it has.
+            _settingsTransition.Start(
+                _settingsOpen,
+                target,
+                _settingsOpen ? main.Width - SettingsPane.Margin.Left - SettingsPane.Margin.Right : SettingsPane.ActualWidth,
+                _settingsOpen ? _settingsHeight : SettingsPane.ActualHeight);
+        }
+        else if (_settingsTransition.IsRunning)
+        {
+            _settingsTransition.Retarget(target);
+        }
+        else
+        {
+            AppWindow.MoveAndResize(target);
+            _placedAt = AppWindow.Position;
+        }
     }
 
     private double MenuHeight => MenuRow.ActualHeight > 1 ? MenuRow.ActualHeight : 40;
@@ -598,7 +624,9 @@ public sealed partial class OverlayWindow : Window
         if (withSettings)
         {
             // The measured size includes the margins, except below the card.
+            _settingsTransition.ReleasePane();
             var settings = MeasureNaturalSize(SettingsPane);
+            _settingsHeight = Math.Max(0, settings.Height - SettingsPane.Margin.Top - SettingsPane.Margin.Bottom);
             settingsHeight = (settings.Height <= 1 ? 280 : settings.Height) + 8;
             settingsWidth = settings.Width <= 1 ? 420 : settings.Width + 24;
         }
@@ -886,6 +914,7 @@ public sealed partial class OverlayWindow : Window
 
         StopOpenHotkeyCapture();
         ClearStatus();
+        _settingsTransition.Finish();
         _editor?.Close();
 
         var gridId = _gridStack.Peek();
@@ -1329,22 +1358,34 @@ public sealed partial class OverlayWindow : Window
 
     private void CloseOverlayButton_Click(object sender, RoutedEventArgs e) => HideOverlay();
 
-    private void SetSettingsOpen(bool open)
+    private void SetSettingsOpen(bool open, bool animate = true)
     {
+        // With the editor open the window has two columns, so the settings just appear.
+        animate = animate && _isVisible && _editor is null && open != _settingsOpen && _settingsTransition.IsEnabled;
+        if (!animate)
+        {
+            _settingsTransition.Finish();
+        }
+
         _settingsOpen = open;
         if (!open)
         {
             StopOpenHotkeyCapture();
         }
 
-        SettingsPane.Visibility = open ? Visibility.Visible : Visibility.Collapsed;
+        // When closing with a transition, the card disappears at the end of it.
+        if (open || !animate)
+        {
+            SettingsPane.Visibility = open ? Visibility.Visible : Visibility.Collapsed;
+        }
+
         if (open)
         {
             SyncSettingsPane();
             BuildOriginPicker();
         }
 
-        PlaceWindow();
+        PlaceWindow(animate);
         DispatcherQueue.TryEnqueue(() =>
         {
             if (_isVisible)

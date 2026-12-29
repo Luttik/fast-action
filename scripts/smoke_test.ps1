@@ -181,6 +181,30 @@ public static class OverlayProbe
         System.Threading.Thread.Sleep(500);
     }
 
+    [DllImport("user32.dll")] private static extern bool SystemParametersInfo(uint action, uint param, IntPtr value, uint flags);
+
+    // "Animation effects" in Windows Settings, which can be off on a server.
+    public static void SetAnimations(bool on)
+    {
+        SystemParametersInfo(0x1043, 0, (IntPtr)(on ? 1 : 0), 2);
+    }
+
+    // Press a key and return the window height every few milliseconds after it.
+    public static int[] PressAndWatch(int processId, byte key)
+    {
+        var heights = new System.Collections.Generic.List<int>();
+        keybd_event(key, 0, 0, IntPtr.Zero);
+        keybd_event(key, 0, 2, IntPtr.Zero);
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        while (clock.ElapsedMilliseconds < 1500)
+        {
+            int height = Height(processId);
+            if (heights.Count == 0 || heights[heights.Count - 1] != height) heights.Add(height);
+            System.Threading.Thread.Sleep(5);
+        }
+        return heights.ToArray();
+    }
+
     [DllImport("user32.dll")] private static extern void keybd_event(byte key, byte scan, uint flags, IntPtr extra);
 
     public static void Press(byte key, bool shift)
@@ -361,6 +385,8 @@ function Open-TileEditor([int] $ProcessId, [int[]] $Settings) {
     $bounds
 }
 
+[OverlayProbe]::SetAnimations($true)
+
 # Closing on focus loss, keyboard shortcuts, staying in place, and the editor next to the grid.
 $app = Start-Process $Exe -PassThru
 try {
@@ -395,6 +421,16 @@ try {
     $closed = [OverlayProbe]::Bounds($app.Id)
     if ("$closed" -ne "$grid") { throw "Closing the settings with ? did not restore the window: $grid -> $closed" }
     Write-Output "PASS / and ? toggle the settings without moving the window"
+
+    foreach ($step in "opening", "closing") {
+        $heights = [OverlayProbe]::PressAndWatch($app.Id, 0xBF)
+        if ($heights.Count -lt 4) { throw "No transition when $step the settings: $heights" }
+        $sorted = $heights | Sort-Object -Descending:($step -eq "closing")
+        if ("$heights" -ne "$sorted") { throw "The window jumps back and forth when $step the settings: $heights" }
+        Write-Output "PASS transition when $step the settings ($heights)"
+    }
+    $closed = [OverlayProbe]::Bounds($app.Id)
+    if ("$closed" -ne "$grid") { throw "The transition did not restore the window: $grid -> $closed" }
 
     [OverlayProbe]::Press(0xBF, $false)
     $settings = [OverlayProbe]::Bounds($app.Id)
