@@ -35,6 +35,7 @@ $p.Kill(); $p.WaitForExit()
 
 [OverlayProbe]::SetAnimations($true)
 Add-Type -Name K -Namespace N -MemberDefinition '[DllImport("user32.dll")] public static extern void keybd_event(byte k, byte s, uint f, IntPtr e);'
+(Get-Content $config -Raw) -replace "(?m)^(\s*)theme:.*$","`$1theme: dark" | Set-Content $config -Encoding utf8
 $p = Start-App; [OverlayProbe]::PickTrayItem($p.Id, 1)
 foreach ($step in "open","close") {
   $frames = New-Object System.Collections.ArrayList; $sw=[Diagnostics.Stopwatch]::new()
@@ -44,8 +45,8 @@ foreach ($step in "open","close") {
     [void]$frames.Add(@($t,$bmp,"$([OverlayProbe]::Bounds($p.Id))"))
   }
   $last=""; $n=0
-  foreach ($f in $frames) { if ($f[2] -eq $last) { continue }; $last=$f[2]; Write-Output "INFO $step $($f[0])ms $($f[2])"
-    if ($n -lt 9) { $ms = New-Object IO.MemoryStream; $f[1].Save($ms,[System.Drawing.Imaging.ImageFormat]::Png); $s=[Convert]::ToBase64String($ms.ToArray())
+  foreach ($f in $frames) { if ($f[0] -gt 420) { continue }; Write-Output "INFO $step $($f[0])ms $($f[2])"
+    if ($n -lt 14) { $ms = New-Object IO.MemoryStream; $f[1].Save($ms,[System.Drawing.Imaging.ImageFormat]::Png); $s=[Convert]::ToBase64String($ms.ToArray())
       for ($i=0; $i -lt $s.Length; $i+=4000) { Write-Output "IMG $step-$n $($s.Substring($i,[Math]::Min(4000,$s.Length-$i)))" } }; $n++ }
   Start-Sleep 1
 }
