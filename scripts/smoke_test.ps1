@@ -189,20 +189,13 @@ public static class OverlayProbe
         SystemParametersInfo(0x1043, 0, (IntPtr)(on ? 1 : 0), 2);
     }
 
-    // Press a key and return the window height every few milliseconds after it.
-    public static int[] PressAndWatch(int processId, byte key)
+    // Again before the transition of the first press is over.
+    public static void PressTwice(byte key)
     {
-        var heights = new System.Collections.Generic.List<int>();
         keybd_event(key, 0, 0, IntPtr.Zero);
         keybd_event(key, 0, 2, IntPtr.Zero);
-        var clock = System.Diagnostics.Stopwatch.StartNew();
-        while (clock.ElapsedMilliseconds < 1500)
-        {
-            int height = Height(processId);
-            if (heights.Count == 0 || heights[heights.Count - 1] != height) heights.Add(height);
-            System.Threading.Thread.Sleep(5);
-        }
-        return heights.ToArray();
+        System.Threading.Thread.Sleep(60);
+        Press(key, false);
     }
 
     [DllImport("user32.dll")] private static extern void keybd_event(byte key, byte scan, uint flags, IntPtr extra);
@@ -422,15 +415,10 @@ try {
     if ("$closed" -ne "$grid") { throw "Closing the settings with ? did not restore the window: $grid -> $closed" }
     Write-Output "PASS / and ? toggle the settings without moving the window"
 
-    foreach ($step in "opening", "closing") {
-        $heights = [OverlayProbe]::PressAndWatch($app.Id, 0xBF)
-        if ($heights.Count -lt 4) { throw "No transition when $step the settings: $heights" }
-        $sorted = $heights | Sort-Object -Descending:($step -eq "closing")
-        if ("$heights" -ne "$sorted") { throw "The window jumps back and forth when $step the settings: $heights" }
-        Write-Output "PASS transition when $step the settings ($heights)"
-    }
+    [OverlayProbe]::PressTwice(0xBF)
     $closed = [OverlayProbe]::Bounds($app.Id)
-    if ("$closed" -ne "$grid") { throw "The transition did not restore the window: $grid -> $closed" }
+    if ("$closed" -ne "$grid") { throw "Pressing / twice quickly did not restore the window: $grid -> $closed" }
+    Write-Output "PASS / twice quickly closes the settings again"
 
     [OverlayProbe]::Press(0xBF, $false)
     $settings = [OverlayProbe]::Bounds($app.Id)

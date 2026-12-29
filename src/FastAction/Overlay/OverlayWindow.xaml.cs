@@ -100,8 +100,7 @@ public sealed partial class OverlayWindow : Window
         RootGrid.PointerReleased += RootGrid_PointerReleased;
         RootGrid.PointerCaptureLost += RootGrid_PointerCaptureLost;
         Activated += OnWindowActivated;
-        _settingsTransition = new SettingsTransition(
-            AppWindow, SettingsPane, SettingsContent, MainScroller, moved: () => _placedAt = AppWindow.Position);
+        _settingsTransition = new SettingsTransition(SettingsPane, RowsHost);
         _focusWatcher = new FocusWatcher(
             this,
             isBusy: () => _isDragging || _editor is { IsBrowsing: true }
@@ -123,7 +122,11 @@ public sealed partial class OverlayWindow : Window
             return;
         }
 
-        _settingsTransition.Finish();
+        if (_settingsTransition.IsClosing)
+        {
+            PlaceWindow();
+        }
+
         NativeMethods.GetCursorPos(out var cursor);
         var pos = AppWindow.Position;
         _dragStartCursor = new PointInt32(cursor.X, cursor.Y);
@@ -290,7 +293,7 @@ public sealed partial class OverlayWindow : Window
         _focusWatcher.Stop();
         // Start with the actions next time: with settings open, clicking a tile edits it.
         _settingsOpen = false;
-        _settingsTransition.Stop();
+        _settingsTransition.Finish();
         SettingsPane.Visibility = Visibility.Collapsed;
         _bindGeneration++;
         ClearStatus();
@@ -489,7 +492,7 @@ public sealed partial class OverlayWindow : Window
     {
         // Closing also takes the focus away; the handlers must not touch the window any more.
         _isVisible = false;
-        _settingsTransition.Stop();
+        _settingsTransition.Finish();
         _focusWatcher.Stop();
         _editor?.Close();
         Activated -= OnWindowActivated;
@@ -532,9 +535,21 @@ public sealed partial class OverlayWindow : Window
     }
 
     /// <summary>Fit the window to its content, growing around its center.</summary>
-    private void PlaceWindow() => PlaceWindow(animate: false);
+    private void PlaceWindow()
+    {
+        if (_settingsTransition.IsClosing)
+        {
+            _settingsTransition.Finish();
+        }
 
-    private void PlaceWindow(bool animate)
+        if (MeasurePlacement() is { } target)
+        {
+            AppWindow.MoveAndResize(target);
+            _placedAt = AppWindow.Position;
+        }
+    }
+
+    private RectInt32? MeasurePlacement()
     {
         // The user dragged it, by the title bar area or anywhere else.
         var position = AppWindow.Position;
@@ -542,13 +557,14 @@ public sealed partial class OverlayWindow : Window
         {
             _centerX = position.X + (_mainWidth / 2);
             _centerY = position.Y + (_mainHeight / 2);
+            _placedAt = position;
         }
 
         var anchor = new PointInt32(_centerX, _centerY);
         var work = GetWorkArea(anchor);
         if (work.Width <= 0 || work.Height <= 0)
         {
-            return;
+            return null;
         }
 
         var main = MeasureMain(_settingsOpen);
@@ -589,24 +605,38 @@ public sealed partial class OverlayWindow : Window
             pixelWidth,
             pixelHeight,
             (work.X, work.Y, work.Width, work.Height));
-        var target = new RectInt32(x, y, pixelWidth, pixelHeight);
-        if (animate)
+        return new RectInt32(x, y, pixelWidth, pixelHeight);
+    }
+
+    private void PlaceWindowWithTransition()
+    {
+        var position = AppWindow.Position;
+        var size = AppWindow.Size;
+        // Before measuring: closing leaves the card out.
+        var settingsHeight = SettingsPane.ActualHeight;
+        if (MeasurePlacement() is not { } target)
         {
-            // Opening: the card gets the final width. Closing: it keeps the width it has.
-            _settingsTransition.Start(
-                _settingsOpen,
-                target,
-                _settingsOpen ? main.Width - SettingsPane.Margin.Left - SettingsPane.Margin.Right : SettingsPane.ActualWidth,
-                _settingsOpen ? _settingsHeight : SettingsPane.ActualHeight);
+            return;
         }
-        else if (_settingsTransition.IsRunning)
+
+        if (_settingsOpen)
         {
-            _settingsTransition.Retarget(target);
+            settingsHeight = _settingsHeight;
         }
-        else
+
+        var scale = GetScaleForPoint(new PointInt32(_centerX, _centerY));
+        var x = (target.X + (target.Width / 2.0) - position.X - (size.Width / 2.0)) / scale;
+        var y = (target.Y - position.Y) / scale;
+        settingsHeight += SettingsPane.Margin.Top;
+        if (_settingsOpen)
         {
             AppWindow.MoveAndResize(target);
             _placedAt = AppWindow.Position;
+            _settingsTransition.Open(new Point(-x, -y - settingsHeight));
+        }
+        else
+        {
+            _settingsTransition.Close(new Point(x, y - settingsHeight + MainScroller.VerticalOffset), PlaceWindow);
         }
     }
 
@@ -624,7 +654,6 @@ public sealed partial class OverlayWindow : Window
         if (withSettings)
         {
             // The measured size includes the margins, except below the card.
-            _settingsTransition.ReleasePane();
             var settings = MeasureNaturalSize(SettingsPane);
             _settingsHeight = Math.Max(0, settings.Height - SettingsPane.Margin.Top - SettingsPane.Margin.Bottom);
             settingsHeight = (settings.Height <= 1 ? 280 : settings.Height) + 8;
@@ -1362,11 +1391,7 @@ public sealed partial class OverlayWindow : Window
     {
         // With the editor open the window has two columns, so the settings just appear.
         animate = animate && _isVisible && _editor is null && open != _settingsOpen && _settingsTransition.IsEnabled;
-        if (!animate)
-        {
-            _settingsTransition.Finish();
-        }
-
+        _settingsTransition.Finish();
         _settingsOpen = open;
         if (!open)
         {
@@ -1385,10 +1410,18 @@ public sealed partial class OverlayWindow : Window
             BuildOriginPicker();
         }
 
-        PlaceWindow(animate);
+        if (animate)
+        {
+            PlaceWindowWithTransition();
+        }
+        else
+        {
+            PlaceWindow();
+        }
+
         DispatcherQueue.TryEnqueue(() =>
         {
-            if (_isVisible)
+            if (_isVisible && !_settingsTransition.IsClosing)
             {
                 PlaceWindow();
             }

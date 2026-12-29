@@ -1,146 +1,114 @@
-using System.Diagnostics;
-using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
-using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
-using Windows.Graphics;
+using Microsoft.UI.Xaml.Media.Animation;
+using Windows.Foundation;
 using Windows.UI.ViewManagement;
 
 namespace FastAction.Overlay;
 
 /// <summary>
-/// Slides the settings open and closed. The window and the settings card grow together, so the tiles
-/// glide along instead of jumping.
+/// Fades the settings in and out while the tiles slide between their old and new place on the screen.
+/// The window itself changes size in one step: resizing it every frame leaves blank edges, because the
+/// contents are drawn later than the window.
 /// </summary>
-internal sealed class SettingsTransition(
-    AppWindow window, Border pane, FrameworkElement content, ScrollViewer scroller, Action moved)
+internal sealed class SettingsTransition
 {
-    private static readonly TimeSpan Duration = TimeSpan.FromMilliseconds(180);
+    private const int SlideMilliseconds = 200;
+    private const int FadeMilliseconds = 120;
 
-    private readonly Thickness _margin = pane.Margin;
+    private readonly UIElement _pane;
+    private readonly TranslateTransform _tilesOffset = new();
     private readonly UISettings _uiSettings = new();
-    private readonly Stopwatch _clock = new();
-    private RectInt32 _from;
-    private RectInt32 _to;
-    private double _revealFrom;
-    private double _reveal;
-    private double _paneHeight;
-    private double _contentWidth;
-    private bool _opening;
+    private Storyboard? _storyboard;
 
-    public bool IsRunning { get; private set; }
+    public SettingsTransition(UIElement pane, UIElement tiles)
+    {
+        _pane = pane;
+        tiles.RenderTransform = _tilesOffset;
+    }
+
+    /// <summary>The settings are fading out and the window still has its old size.</summary>
+    public bool IsClosing { get; private set; }
 
     /// <summary>Follows "Animation effects" in the Windows settings.</summary>
     public bool IsEnabled => _uiSettings.AnimationsEnabled;
 
-    /// <param name="opening">False when the settings close.</param>
-    /// <param name="to">Where the window ends up.</param>
-    /// <param name="paneWidth">Final width of the card in DIPs, so its contents don't reflow on the way.</param>
-    /// <param name="paneHeight">Full height of the card in DIPs.</param>
-    public void Start(bool opening, RectInt32 to, double paneWidth, double paneHeight)
+    /// <param name="tilesFrom">Where the tiles were, relative to where they are now.</param>
+    public void Open(Point tilesFrom)
     {
-        // Turning around halfway continues from there.
-        _revealFrom = IsRunning ? _reveal : opening ? 0 : 1;
-        _reveal = _revealFrom;
-        _opening = opening;
-        _from = new RectInt32(window.Position.X, window.Position.Y, window.Size.Width, window.Size.Height);
-        _to = to;
-        _paneHeight = paneHeight;
-        _contentWidth = Math.Max(
-            0,
-            paneWidth - pane.Padding.Left - pane.Padding.Right - pane.BorderThickness.Left - pane.BorderThickness.Right);
-        _clock.Reset();
-        pane.Visibility = Visibility.Visible;
-        if (!IsRunning)
-        {
-            IsRunning = true;
-            CompositionTarget.Rendering += OnRendering;
-        }
-
-        Apply();
+        Finish();
+        // Also set the start values directly, so no frame shows the end result first.
+        _pane.Opacity = 0;
+        _tilesOffset.X = tilesFrom.X;
+        _tilesOffset.Y = tilesFrom.Y;
+        Begin(tilesFrom, default, 0, 1, fadeDelay: SlideMilliseconds - FadeMilliseconds, () => Finish());
     }
 
-    /// <summary>The final size turned out different while running.</summary>
-    public void Retarget(RectInt32 to)
+    /// <param name="tilesTo">Where the tiles will be, relative to where they are now.</param>
+    /// <param name="closed">Called when the window can get its new size, but not after <see cref="Finish"/>.</param>
+    public void Close(Point tilesTo, Action closed)
     {
-        _to = to;
-        Apply();
-    }
-
-    /// <summary>Give the card its normal size back, to measure it. Call <see cref="Retarget"/> afterwards.</summary>
-    public void ReleasePane()
-    {
-        pane.MaxHeight = double.PositiveInfinity;
-        pane.Margin = _margin;
-        content.Width = double.NaN;
-        content.HorizontalAlignment = HorizontalAlignment.Stretch;
-        content.Opacity = 1;
-    }
-
-    /// <summary>Jump to the end.</summary>
-    public void Finish()
-    {
-        if (IsRunning)
-        {
-            Stop();
-            window.MoveAndResize(_to);
-            moved();
-        }
-    }
-
-    /// <summary>End without moving the window.</summary>
-    public void Stop()
-    {
-        if (!IsRunning)
-        {
-            return;
-        }
-
-        IsRunning = false;
-        CompositionTarget.Rendering -= OnRendering;
-        ReleasePane();
-        scroller.VerticalScrollBarVisibility = ScrollBarVisibility.Auto;
-        pane.Visibility = _opening ? Visibility.Visible : Visibility.Collapsed;
-    }
-
-    private void OnRendering(object? sender, object e)
-    {
-        // Count from the first frame: laying out the settings takes a moment.
-        if (!_clock.IsRunning)
-        {
-            _clock.Start();
-            return;
-        }
-
-        if (_clock.Elapsed >= Duration)
+        Finish();
+        IsClosing = true;
+        Begin(default, tilesTo, 1, 0, fadeDelay: 0, () =>
         {
             Finish();
-            return;
+            closed();
+        });
+    }
+
+    /// <summary>Jump to the end. After closing, the caller still has to resize the window.</summary>
+    public void Finish()
+    {
+        _storyboard?.Stop();
+        _storyboard = null;
+        if (IsClosing)
+        {
+            IsClosing = false;
+            _pane.Visibility = Visibility.Collapsed;
         }
 
-        var eased = Ease();
-        _reveal = _revealFrom + (((_opening ? 1 : 0) - _revealFrom) * eased);
-        window.MoveAndResize(new RectInt32(
-            Lerp(_from.X, _to.X, eased),
-            Lerp(_from.Y, _to.Y, eased),
-            Lerp(_from.Width, _to.Width, eased),
-            Lerp(_from.Height, _to.Height, eased)));
-        moved();
-        Apply();
+        _pane.Opacity = 1;
+        _tilesOffset.X = 0;
+        _tilesOffset.Y = 0;
     }
 
-    private void Apply()
+    private void Begin(Point from, Point to, double opacityFrom, double opacityTo, int fadeDelay, Action completed)
     {
-        // Hidden: the scroll bar would flash while the card is taller than the window.
-        scroller.VerticalScrollBarVisibility = ScrollBarVisibility.Hidden;
-        pane.MaxHeight = _paneHeight * _reveal;
-        pane.Margin = new Thickness(_margin.Left, _margin.Top * _reveal, _margin.Right, _margin.Bottom);
-        content.Width = _contentWidth;
-        content.HorizontalAlignment = HorizontalAlignment.Left;
-        content.Opacity = _reveal;
+        var fade = new DoubleAnimationUsingKeyFrames();
+        fade.KeyFrames.Add(new DiscreteDoubleKeyFrame { KeyTime = At(0), Value = opacityFrom });
+        fade.KeyFrames.Add(new DiscreteDoubleKeyFrame { KeyTime = At(fadeDelay), Value = opacityFrom });
+        fade.KeyFrames.Add(new LinearDoubleKeyFrame { KeyTime = At(fadeDelay + FadeMilliseconds), Value = opacityTo });
+
+        var storyboard = new Storyboard();
+        Add(storyboard, fade, _pane, "Opacity");
+        Add(storyboard, Slide(from.X, to.X), _tilesOffset, "X");
+        Add(storyboard, Slide(from.Y, to.Y), _tilesOffset, "Y");
+        storyboard.Completed += (_, _) =>
+        {
+            if (ReferenceEquals(storyboard, _storyboard))
+            {
+                completed();
+            }
+        };
+        _storyboard = storyboard;
+        storyboard.Begin();
     }
 
-    private double Ease() => 1 - Math.Pow(1 - (_clock.Elapsed / Duration), 3);
+    private static DoubleAnimation Slide(double from, double to) => new()
+    {
+        From = from,
+        To = to,
+        Duration = new Duration(TimeSpan.FromMilliseconds(SlideMilliseconds)),
+        EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut },
+    };
 
-    private static int Lerp(int from, int to, double progress) => (int)Math.Round(from + ((to - from) * progress));
+    private static void Add(Storyboard storyboard, Timeline animation, DependencyObject target, string property)
+    {
+        Storyboard.SetTarget(animation, target);
+        Storyboard.SetTargetProperty(animation, property);
+        storyboard.Children.Add(animation);
+    }
+
+    private static KeyTime At(int milliseconds) => KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(milliseconds));
 }
