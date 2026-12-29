@@ -85,6 +85,8 @@ public sealed partial class MainWindow : Window
             _trayIcon?.Dispose();
             _hotkeyService.Dispose();
             _configService.Dispose();
+            // Exiting takes the windows apart while their timers still run.
+            _overlay?.HideOverlay();
             Application.Current.Exit();
         }));
 
