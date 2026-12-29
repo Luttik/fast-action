@@ -39,6 +39,13 @@ public sealed class FocusWatcher
 
     private void Check()
     {
+        // Windows can end the app at sign-out too: then the window disappears without a call to Stop.
+        if (!IsWindowVisible(_hwnd))
+        {
+            Stop();
+            return;
+        }
+
         var foreground = GetForegroundWindow();
         if (foreground == _hwnd)
         {
@@ -60,6 +67,10 @@ public sealed class FocusWatcher
             _left();
         }
     }
+
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool IsWindowVisible(IntPtr hwnd);
 
     [DllImport("user32.dll")]
     private static extern IntPtr GetForegroundWindow();
