@@ -31,33 +31,21 @@ $p = Start-App
 [OverlayProbe]::PickTrayItem($p.Id, 1)
 $p.Kill(); $p.WaitForExit()
 
-Add-Type -TypeDefinition @'
-using System; using System.Text; using System.Runtime.InteropServices;
-public static class W { delegate bool P(IntPtr h, IntPtr p); [StructLayout(LayoutKind.Sequential)] struct R {public int L,T,Ri,B;}
-[DllImport("user32.dll")] static extern bool EnumWindows(P c, IntPtr p); [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, out uint p);
-[DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h); [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr h, out R r);
-[DllImport("user32.dll", CharSet=CharSet.Unicode)] static extern int GetClassName(IntPtr h, StringBuilder t, int m); [DllImport("user32.dll", CharSet=CharSet.Unicode)] static extern int GetWindowText(IntPtr h, StringBuilder t, int m);
-[DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
-static string D(IntPtr h){ uint p; GetWindowThreadProcessId(h,out p); R r; GetWindowRect(h,out r); var c=new StringBuilder(99); GetClassName(h,c,99); var t=new StringBuilder(99); GetWindowText(h,t,99); string n="?"; try{n=System.Diagnostics.Process.GetProcessById((int)p).ProcessName;}catch{} return n+"/"+c+"/"+t+" "+r.L+","+r.T+","+(r.Ri-r.L)+"x"+(r.B-r.T);}
-public static string All(int pid){ var s="fg="+D(GetForegroundWindow())+" ;; "; EnumWindows((h,x)=>{uint p; GetWindowThreadProcessId(h,out p); if(p==pid&&IsWindowVisible(h)) s+=" ["+D(h)+"]"; return true;},IntPtr.Zero); return s;} }
-'@
-function Edit-Tile($p) { $b=[OverlayProbe]::Bounds($p.Id); foreach($o in 60,40){ [OverlayProbe]::Click($b[0]+[int]($b[2]/2)-130,$b[1]+$b[3]-$o); if([OverlayProbe]::Bounds($p.Id)[2] -gt $b[2]){break} } }
 
-try { Set-DisplayResolution -Width 1024 -Height 768 -Force } catch {}
-Start-Sleep 2
-foreach ($case in "reshow","drag","keys","all") {
+function Edit-Tile($p) { $b=[OverlayProbe]::Bounds($p.Id); foreach($o in 60,40){ [OverlayProbe]::Click($b[0]+[int]($b[2]/2)-130,$b[1]+$b[3]-$o); if([OverlayProbe]::Bounds($p.Id)[2] -gt $b[2]){break} } }
+foreach ($theme in "dark","light") {
+  (Get-Content $config -Raw) -replace "(?m)^(\s*)theme:.*$","`$1theme: $theme" -replace "(?m)^(\s*)acrylic:.*$","`$1acrylic: false" | Set-Content $config -Encoding utf8
   $p = Start-App; [OverlayProbe]::PickTrayItem($p.Id, 1)
-  if ($case -in "reshow","all") { [OverlayProbe]::Click(5,5); [OverlayProbe]::PickTrayItem($p.Id, 1) }
-  if ($case -in "drag","all") { $b=[OverlayProbe]::Bounds($p.Id); [OverlayProbe]::Drag($b[0]+40,$b[1]+18,$b[0]-20,$b[1]-82) }
-  if ($case -in "keys","all") { [OverlayProbe]::Press(0xBF,$false); [OverlayProbe]::Press(0xBF,$true) }
-  [OverlayProbe]::Press(0xBF,$false)
-  Edit-Tile $p
-  if ($case -eq "all") { [OverlayProbe]::Press(0x1B,$false); Edit-Tile $p }
-  Write-Output "INFO $case before: $([W]::All($p.Id))"
-  [OverlayProbe]::Click(5,5); Write-Output "INFO $case after1: $([W]::All($p.Id))"
-  [OverlayProbe]::Click(5,5); Write-Output "INFO $case after2: $([W]::All($p.Id))"
+  Shot $p "$theme-grid"
+  foreach ($d in @(0,-60),@(0,2000),@(1000,-2000)) {
+    $b=[OverlayProbe]::Bounds($p.Id)
+    $tx=[Math]::Max(5,[Math]::Min(1900,$b[0]+40+$d[0])); $ty=[Math]::Max(5,[Math]::Min(1000,$b[1]+18+$d[1]))
+    [OverlayProbe]::Drag($b[0]+40,$b[1]+18,$tx,$ty)
+    Write-Output "INFO $theme $d grid $([OverlayProbe]::Bounds($p.Id))"
+    [OverlayProbe]::Press(0xBF,$false); Write-Output "INFO $theme $d settings $([OverlayProbe]::Bounds($p.Id))"
+    if ($d[1] -eq -60) { Edit-Tile $p; Shot $p "$theme-settings-editor"; [OverlayProbe]::Press(0x1B,$false) }
+    [OverlayProbe]::Press(0xBF,$false); Write-Output "INFO $theme $d closed $([OverlayProbe]::Bounds($p.Id))"
+  }
   $p.Kill(); $p.WaitForExit()
 }
-Get-ChildItem "$env:LOCALAPPDATA\FastAction" | ForEach-Object { "INFO file $($_.Name)" }
-Get-Content "$env:LOCALAPPDATA\FastAction\*.log" | Select-Object -Last 25 | ForEach-Object { "INFO log $_" }
 exit 0
