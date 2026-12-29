@@ -373,9 +373,12 @@ try {
 
     [OverlayProbe]::Press(0xBF, $false)
     $settings = [OverlayProbe]::Bounds($app.Id)
-    # Bottom row, first of four tiles.
-    [OverlayProbe]::Click((Get-Center $settings) - 130, $settings[1] + $settings[3] - 60)
-    $editing = [OverlayProbe]::Bounds($app.Id)
+    # First column. Two heights, further apart than the gap between rows, because one can miss the tiles.
+    foreach ($fromBottom in 60, 40) {
+        [OverlayProbe]::Click((Get-Center $settings) - 130, $settings[1] + $settings[3] - $fromBottom)
+        $editing = [OverlayProbe]::Bounds($app.Id)
+        if ($editing[2] -gt $settings[2]) { break }
+    }
     if ($editing[2] -lt $settings[2] + 300) { throw "Clicking a tile in settings did not open the editor: $settings -> $editing" }
     Write-Output "PASS clicking a tile in settings opens the editor next to the grid"
 
@@ -384,7 +387,8 @@ try {
     if ("$closed" -ne "$settings") { throw "Esc did not close only the editor: $settings -> $closed" }
     Write-Output "PASS Esc closes the editor first"
 
-    [OverlayProbe]::Click((Get-Center $settings) - 130, $settings[1] + $settings[3] - 60)
+    [OverlayProbe]::Click((Get-Center $settings) - 130, $settings[1] + $settings[3] - $fromBottom)
+    if ([OverlayProbe]::Bounds($app.Id)[2] -le $settings[2]) { throw "The editor did not open again." }
     [OverlayProbe]::Click(5, 5)
     if ([OverlayProbe]::Describe($app.Id)) { throw "The overlay stayed open after leaving the editor." }
     Write-Output "PASS overlay with editor closes when it loses focus"
