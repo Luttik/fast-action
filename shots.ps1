@@ -42,19 +42,22 @@ static string D(IntPtr h){ uint p; GetWindowThreadProcessId(h,out p); R r; GetWi
 public static string All(int pid){ var s="fg="+D(GetForegroundWindow())+" ;; "; EnumWindows((h,x)=>{uint p; GetWindowThreadProcessId(h,out p); if(p==pid&&IsWindowVisible(h)) s+=" ["+D(h)+"]"; return true;},IntPtr.Zero); return s;} }
 '@
 function Edit-Tile($p) { $b=[OverlayProbe]::Bounds($p.Id); foreach($o in 60,40){ [OverlayProbe]::Click($b[0]+[int]($b[2]/2)-130,$b[1]+$b[3]-$o); if([OverlayProbe]::Bounds($p.Id)[2] -gt $b[2]){break} } }
-foreach ($res in @(1920,1080),@(1024,768)) {
-  try { Set-DisplayResolution -Width $res[0] -Height $res[1] -Force } catch {}
-  Start-Sleep 2
-  foreach ($case in "once","esc-again","nothing") {
-    $p = Start-App; [OverlayProbe]::PickTrayItem($p.Id, 2)
-    if ($case -ne "nothing") { Edit-Tile $p }
-    if ($case -eq "esc-again") { [OverlayProbe]::Press(0x1B,$false); Edit-Tile $p }
-    Write-Output "INFO $res $case before: $([W]::All($p.Id))"
-    [OverlayProbe]::Click(5,5)
-    Write-Output "INFO $res $case after1: $([W]::All($p.Id))"
-    [OverlayProbe]::Click(5,5)
-    Write-Output "INFO $res $case after2: $([W]::All($p.Id))"
-    $p.Kill(); $p.WaitForExit()
-  }
+
+try { Set-DisplayResolution -Width 1024 -Height 768 -Force } catch {}
+Start-Sleep 2
+foreach ($case in "reshow","drag","keys","all") {
+  $p = Start-App; [OverlayProbe]::PickTrayItem($p.Id, 1)
+  if ($case -in "reshow","all") { [OverlayProbe]::Click(5,5); [OverlayProbe]::PickTrayItem($p.Id, 1) }
+  if ($case -in "drag","all") { $b=[OverlayProbe]::Bounds($p.Id); [OverlayProbe]::Drag($b[0]+40,$b[1]+18,$b[0]-20,$b[1]-82) }
+  if ($case -in "keys","all") { [OverlayProbe]::Press(0xBF,$false); [OverlayProbe]::Press(0xBF,$true) }
+  [OverlayProbe]::Press(0xBF,$false)
+  Edit-Tile $p
+  if ($case -eq "all") { [OverlayProbe]::Press(0x1B,$false); Edit-Tile $p }
+  Write-Output "INFO $case before: $([W]::All($p.Id))"
+  [OverlayProbe]::Click(5,5); Write-Output "INFO $case after1: $([W]::All($p.Id))"
+  [OverlayProbe]::Click(5,5); Write-Output "INFO $case after2: $([W]::All($p.Id))"
+  $p.Kill(); $p.WaitForExit()
 }
+Get-ChildItem "$env:LOCALAPPDATA\FastAction" | ForEach-Object { "INFO file $($_.Name)" }
+Get-Content "$env:LOCALAPPDATA\FastAction\*.log" | Select-Object -Last 25 | ForEach-Object { "INFO log $_" }
 exit 0
