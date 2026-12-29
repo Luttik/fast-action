@@ -92,7 +92,7 @@
                     BorderThickness="1"
                     CornerRadius="8"
                     Visibility="Collapsed">
-                    <StackPanel x:Name="SettingsContent" Spacing="16">
+                    <StackPanel Spacing="16">
                         <Grid ColumnSpacing="16">
                             <TextBlock
                                 VerticalAlignment="Center"
