@@ -358,10 +358,13 @@ function Open-TileEditor([int] $ProcessId, [int[]] $Settings) {
 $app = Start-Process $Exe -PassThru
 try {
     Start-Sleep -Seconds 4
-    [OverlayProbe]::PickTrayItem($app.Id, 1)
-    if (-not [OverlayProbe]::Describe($app.Id)) { throw "Tray > Open overlay did nothing." }
-    [OverlayProbe]::Click(5, 5)
-    if ([OverlayProbe]::Describe($app.Id)) { throw "The overlay stayed open after clicking elsewhere." }
+    # Twice, because Windows sends other events when a window is shown again.
+    foreach ($time in 1, 2) {
+        [OverlayProbe]::PickTrayItem($app.Id, 1)
+        if (-not [OverlayProbe]::Describe($app.Id)) { throw "Tray > Open overlay did nothing (time $time)." }
+        [OverlayProbe]::Click(5, 5)
+        if ([OverlayProbe]::Describe($app.Id)) { throw "The overlay stayed open after clicking elsewhere (time $time)." }
+    }
     Write-Output "PASS overlay closes when it loses focus"
 
     [OverlayProbe]::PickTrayItem($app.Id, 1)

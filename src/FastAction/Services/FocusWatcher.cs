@@ -5,57 +5,60 @@ using WinRT.Interop;
 namespace FastAction.Services;
 
 /// <summary>
-/// Reports when the user leaves a window. Windows sends "deactivated" only once and sometimes too
-/// early to act on (while dragging, or for a menu of our own), so keep looking until it's clear.
+/// Reports when the user moves from a window to another app. Looks at the foreground window instead of
+/// using Window.Activated, because that event doesn't always come after a window is hidden and shown again.
 /// </summary>
 public sealed class FocusWatcher
 {
     private readonly IntPtr _hwnd;
     private readonly Func<bool> _isBusy;
-    private readonly Action<bool> _left;
-    private readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromMilliseconds(50) };
+    private readonly Action _left;
+    private readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromMilliseconds(100) };
+    private bool _hadFocus;
 
     /// <param name="window">The window to watch.</param>
     /// <param name="isBusy">While true, wait before deciding.</param>
-    /// <param name="left">Called with true for another app, or false for another window of this app.</param>
-    public FocusWatcher(Window window, Func<bool> isBusy, Action<bool> left)
+    /// <param name="left">Called once when another app has the focus.</param>
+    public FocusWatcher(Window window, Func<bool> isBusy, Action left)
     {
         _hwnd = WindowNative.GetWindowHandle(window);
         _isBusy = isBusy;
         _left = left;
         _timer.Tick += (_, _) => Check();
-        window.Activated += (_, args) =>
-        {
-            if (args.WindowActivationState == WindowActivationState.Deactivated)
-            {
-                _timer.Start();
-            }
-            else
-            {
-                _timer.Stop();
-            }
-        };
     }
 
+    /// <summary>Call when the window is shown.</summary>
+    public void Start()
+    {
+        _hadFocus = false;
+        _timer.Start();
+    }
+
+    /// <summary>Call when the window is hidden.</summary>
     public void Stop() => _timer.Stop();
 
     private void Check()
     {
         var foreground = GetForegroundWindow();
+        if (foreground == _hwnd)
+        {
+            _hadFocus = true;
+            return;
+        }
+
         // Zero: Windows is still switching.
-        if (foreground == IntPtr.Zero || foreground == _hwnd || _isBusy())
+        if (!_hadFocus || foreground == IntPtr.Zero || _isBusy())
         {
             return;
         }
 
+        // Our own tray menu or file picker doesn't count as leaving.
         _ = GetWindowThreadProcessId(foreground, out var processId);
-        var otherApp = processId != (uint)Environment.ProcessId;
-        if (otherApp)
+        if (processId != (uint)Environment.ProcessId)
         {
-            _timer.Stop();
+            Stop();
+            _left();
         }
-
-        _left(otherApp);
     }
 
     [DllImport("user32.dll")]

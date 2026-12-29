@@ -31,7 +31,6 @@ public sealed partial class OverlayWindow : Window
     private bool _isVisible;
     private bool _isDragging;
     private TileEditPanel? _editor;
-    private bool _awaitingActivation;
     private bool _waitForModifierRelease;
     private int _bindGeneration;
     private DateTime _shownAtUtc;
@@ -99,15 +98,9 @@ public sealed partial class OverlayWindow : Window
         Activated += OnWindowActivated;
         _focusWatcher = new FocusWatcher(
             this,
-            isBusy: () => _isDragging || _awaitingActivation || _editor is { IsBrowsing: true }
+            isBusy: () => _isDragging || _editor is { IsBrowsing: true }
                 || DateTime.UtcNow - _shownAtUtc < TimeSpan.FromMilliseconds(300),
-            left: otherApp =>
-            {
-                if (otherApp && _isVisible)
-                {
-                    HideOverlay();
-                }
-            });
+            left: HideOverlay);
         Microsoft.Win32.SystemEvents.DisplaySettingsChanged += OnDisplaySettingsChanged;
         _configService.ConfigChanged += OnConfigChanged;
     }
@@ -215,7 +208,6 @@ public sealed partial class OverlayWindow : Window
 
         if (isActive)
         {
-            _awaitingActivation = false;
             TryFocusOverlay();
         }
     }
@@ -244,7 +236,6 @@ public sealed partial class OverlayWindow : Window
 
         CenterOnCursorMonitor();
         _shownAtUtc = DateTime.UtcNow;
-        _awaitingActivation = true;
         // Opening chord is Win+Shift+Space; ignore tile keys until those modifiers are up.
         _waitForModifierRelease = AnyModifierDown();
         if (_configurationSource is not null)
@@ -254,6 +245,7 @@ public sealed partial class OverlayWindow : Window
 
         AppWindow.Show();
         _isVisible = true;
+        _focusWatcher.Start();
         // Hidden windows often report stale DPI; correct size after show on the target monitor.
         CenterOnCursorMonitor();
         ForceForeground();
@@ -297,7 +289,6 @@ public sealed partial class OverlayWindow : Window
         AppWindow.Hide();
         _isVisible = false;
         CloseEditor();
-        _awaitingActivation = false;
         _waitForModifierRelease = false;
         _gridStack.Clear();
     }
